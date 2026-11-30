@@ -100,3 +100,9 @@ subscribers the source-aware hook also allocates no event state.
 ### Local world serialization buffer (1.1.5)
 
 The server patch matches the native `WorldFile.InternalSaveWorld` serialization/write/re-read IL shape before replacing `MemoryStream.ToArray()`. The local path may reuse the backing array only at offset zero and passes its exact written byte count to native `FileUtilities.Write`. Cloud and non-exposable/nonzero-offset buffers retain their original exact copy. The existing readback, validation, rollback and rolling backups are not changed. `tests/WorldSaveBufferSmoke` exercises the generated helper after stream disposal, the native exact-count file writer and all fallback cases. Real medium/small world save/reload checks complement this smoke.
+
+### Collision storage experiment
+
+Build the generated server assembly first. Run `dotnet run -c Release --project tests/PackedCollisionProbe -- verify` to compare 65,536 deterministic rectangle queries with the native four-integer `Collision.SolidTiles` method. Supply `-p:RuntimeAssemblyPath=<absolute path to TerrariaRuntime.dll>` to select the assembly under test. The probe defaults to the patcher's Debug output.
+
+Run the same project separately with `native` and `packed` for a 6400 by 1800 synthetic grid. Both modes use the same cells, missing-cell bitmap semantics, rectangles and native solid-type tables. The packed mode reads 14-byte cell values directly and reports live grid bytes and query timings. Production world loading, saving, and the reference semantics of `ITile` remain outside the experiment.
