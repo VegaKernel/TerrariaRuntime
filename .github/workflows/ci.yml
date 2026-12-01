@@ -61,6 +61,9 @@ jobs:
       - name: Verify packed tile collision parity
         run: dotnet run --project tests/PackedCollisionProbe/PackedCollisionProbe.csproj -c Release -p:RuntimeAssemblyPath="${{ github.workspace }}/src/TerrariaRuntime.Patcher/bin/Debug/${{ env.TERRARIA_RUNTIME_TFM }}/TerrariaRuntime.dll" -- verify
 
+      - name: Verify structural tile layout and native operations
+        run: dotnet run --project tests/TileDataProbe -c Release -- verify
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os.name }} NuGet Package

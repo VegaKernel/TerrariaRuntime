@@ -14,7 +14,7 @@ using static TerrariaRuntime.PatchEngine.PatchContext;
 namespace TerrariaRuntime.Patcher;
 
 [MonoMod.MonoModIgnore]
-internal sealed class ServerPatcher
+internal sealed class ServerPatcher(bool specializeTileReads, bool paddedTileData)
 {
     public PatchContext PatchContext { get; } = new("Terraria");
 
@@ -212,6 +212,14 @@ internal sealed class ServerPatcher
                             this.AddPatchMetadata(mm);
                             mm.AddEnvMetadata();
 
+                            NativeTileDataEmitter.Apply(mm.Module, paddedTileData ? 16 : 14);
+                            if (specializeTileReads)
+                            {
+                                TileRunDecoderEmitter.Apply(mm.Module);
+                                TileSnapshotEncoderEmitter.Apply(mm.Module);
+                                TileReadOnlyLocalEmitter.Apply(mm.Module);
+                                NativeTileReadEmitter.Apply(mm.Module);
+                            }
                             Console.Write("[TerrariaRuntime] Generating static hooks...");
                             mm.Module.GetType("Terraria.Main").CreateHooks(mm);
                             mm.Module.GetType("Terraria.Item").CreateHooks(mm);
