@@ -17,7 +17,7 @@
     </description>
     <summary>TerrariaRuntime [INJECT_VERSION] for Terraria 1.4.6.1[INJECT_GIT_HASH]</summary>
     <releaseNotes>
-      TerrariaRuntime 1.1.10 for Terraria 1.4.6.1 adds release validation of packed tile collision parity against the generated server assembly.
+      TerrariaRuntime 1.1.11 for Terraria 1.4.6.1 retains native reference tiles and retires experimental structural storage validation. Existing generated hooks and the native world format remain unchanged.
     </releaseNotes>
     <tags>Terraria,TerrariaRuntime</tags>
     [INJECT_DEPENDENCIES]

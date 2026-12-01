@@ -3,7 +3,7 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 		<TargetFramework>$(TerrariaRuntimeTargetFramework)</TargetFramework>
-		<Version>1.1.10</Version>
+		<Version>1.1.11</Version>
 		<PreserveCompilationContext>true</PreserveCompilationContext>
 		<Nullable>enable</Nullable>
 		<PackageReleaseNotes>Terraria 1.4.6.1 on .NET 11; source-aware completed native NPC strike observation retaining the existing source-less API</PackageReleaseNotes>
