@@ -26,13 +26,6 @@ static class Program
 {
     static async Task Main(string[] args)
     {
-        if (args is ["--audit-tiles", var assembly])
-        {
-            NativeTileAudit.Write(assembly);
-            return;
-        }
-        if (args.Length != 0 && args is not ["--tile-data"] and not ["--tile-data-16"])
-            throw new System.ArgumentException("Expected no arguments, --tile-data or --tile-data-16.");
-        await new ServerPatcher(args.Length != 0, args is ["--tile-data-16"]).PatchAsync();
+        await new ServerPatcher().PatchAsync();
     }
 }
