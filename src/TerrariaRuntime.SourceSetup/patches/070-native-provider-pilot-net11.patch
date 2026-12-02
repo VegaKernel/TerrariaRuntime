@@ -1,0 +1,165 @@
+diff --git a/original/Terraria/Main.cs b/candidate/Terraria/Main.cs
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -1715,3 +1715,3 @@
+ 
+-	public static Tile[,] tile = new Tile[maxTilesX, maxTilesY];
++	public static readonly TerrariaRuntime.ICollection<Tile> tile = TerrariaRuntime.DefaultCollection<Tile>.CreateCollection(maxTilesX, maxTilesY, "System.Void Terraria.Main::.cctor()");
+ 
+diff --git a/original/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs b/candidate/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs
+--- a/original/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs
++++ b/candidate/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs
+@@ -61,3 +61,3 @@
+ 
+-	private Tile[,] _tiles => Main.tile;
++	private global::TerrariaRuntime.ICollection<Tile> _tiles => Main.tile;
+ 
+diff --git a/original/Terraria.GameContent.Drawing/WallDrawing.cs b/candidate/Terraria.GameContent.Drawing/WallDrawing.cs
+--- a/original/Terraria.GameContent.Drawing/WallDrawing.cs
++++ b/candidate/Terraria.GameContent.Drawing/WallDrawing.cs
+@@ -15,3 +15,3 @@
+ 
+-	private Tile[,] _tileArray;
++	private global::TerrariaRuntime.ICollection<Tile> _tileArray;
+ 
+diff --git a/original/Terraria.WorldBuilding/WorldGenerator.cs b/candidate/Terraria.WorldBuilding/WorldGenerator.cs
+--- a/original/Terraria.WorldBuilding/WorldGenerator.cs
++++ b/candidate/Terraria.WorldBuilding/WorldGenerator.cs
+@@ -524,3 +524,3 @@
+ 		{
+-			Tile[,] tile = Main.tile;
++			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
+ 			int maxTilesY = Main.maxTilesY;
+diff --git a/original/Terraria.WorldBuilding/GenBase.cs b/candidate/Terraria.WorldBuilding/GenBase.cs
+--- a/original/Terraria.WorldBuilding/GenBase.cs
++++ b/candidate/Terraria.WorldBuilding/GenBase.cs
+@@ -10,3 +10,3 @@
+ 
+-	protected static Tile[,] _tiles => Main.tile;
++	protected static global::TerrariaRuntime.ICollection<Tile> _tiles => Main.tile;
+ 
+diff --git a/original/Terraria.Utilities/TileSnapshot.cs b/candidate/Terraria.Utilities/TileSnapshot.cs
+--- a/original/Terraria.Utilities/TileSnapshot.cs
++++ b/candidate/Terraria.Utilities/TileSnapshot.cs
+@@ -249,3 +249,3 @@
+ 		{
+-			Tile[,] tile = Main.tile;
++			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
+ 			TileStruct[] tiles = _tiles;
+@@ -345,3 +345,3 @@
+ 			TileStruct[] tiles = _tiles;
+-			Tile[,] tile = Main.tile;
++			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
+ 			int maxTilesY = Main.maxTilesY;
+@@ -415,3 +415,3 @@
+ 		{
+-			Tile[,] tile = Main.tile;
++			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
+ 			TileStruct[] tiles = _tiles;
+diff --git a/original/Terraria.GameContent.Liquid/LiquidRenderer.cs b/candidate/Terraria.GameContent.Liquid/LiquidRenderer.cs
+--- a/original/Terraria.GameContent.Liquid/LiquidRenderer.cs
++++ b/candidate/Terraria.GameContent.Liquid/LiquidRenderer.cs
+@@ -139,3 +139,3 @@
+ 
+-	private static Tile[,] Tiles => Main.tile;
++	private static global::TerrariaRuntime.ICollection<Tile> Tiles => Main.tile;
+ 
+diff --git a/original/Terraria.Testing/StateSnapshot.cs b/candidate/Terraria.Testing/StateSnapshot.cs
+--- a/original/Terraria.Testing/StateSnapshot.cs
++++ b/candidate/Terraria.Testing/StateSnapshot.cs
+@@ -71,3 +71,3 @@
+ 			int maxTilesY = Main.maxTilesY;
+-			Tile[,] tile = Main.tile;
++			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
+ 			fixed (TileData* ptr = &data[x0 * maxTilesY])
+@@ -100,3 +100,3 @@
+ 			int maxTilesY = Main.maxTilesY;
+-			Tile[,] tile = Main.tile;
++			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
+ 			fixed (TileData* ptr = &data[x0 * maxTilesY])
+diff --git a/original/Terraria.IO/WorldFile.cs b/candidate/Terraria.IO/WorldFile.cs
+--- a/original/Terraria.IO/WorldFile.cs
++++ b/candidate/Terraria.IO/WorldFile.cs
+@@ -2533,3 +2533,4 @@
+ 	{
+-		bool spanRle = TerrariaRuntime.SourceOptimizations.WorldTileRle.Enabled;
++		Tile[,] contiguous = TerrariaRuntime.DefaultCollection<Tile>.GetNativeArray(Main.tile);
++		bool spanRle = contiguous != null && TerrariaRuntime.SourceOptimizations.WorldTileRle.Enabled;
+ 		for (int i = 0; i < Main.maxTilesX; i++)
+@@ -2539,3 +2540,3 @@
+ #if NET11_0_OR_GREATER
+-			Span<Tile> column = spanRle ? TerrariaRuntime.SourceOptimizations.WorldTileRle.GetColumn(Main.tile, i, Main.maxTilesY) : default;
++			Span<Tile> column = spanRle ? TerrariaRuntime.SourceOptimizations.WorldTileRle.GetColumn(contiguous, i, Main.maxTilesY) : default;
+ #endif
+diff --git a/candidate/TerrariaRuntime/NativeTileCollection.cs b/candidate/TerrariaRuntime/NativeTileCollection.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/NativeTileCollection.cs
+@@ -0,0 +1,67 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++
++using System;
++
++namespace TerrariaRuntime;
++
++/// <summary>Native reference provider. Tiles remain ordinary concrete objects.</summary>
++public interface ICollection<TItem>
++{
++    TItem this[int x, int y] { get; set; }
++    int Width { get; }
++    int Height { get; }
++}
++
++/// <summary>Default canonical grid. No parallel shadow storage.</summary>
++public class DefaultCollection<TItem> : ICollection<TItem>
++{
++    protected readonly TItem[,] _items;
++    public int Width { get; }
++    public int Height { get; }
++
++    public DefaultCollection(int width, int height)
++    {
++        Width = width;
++        Height = height;
++        _items = new TItem[width, height];
++    }
++
++    public virtual TItem this[int x, int y]
++    {
++        get => _items[x, y];
++        set => _items[x, y] = value;
++    }
++
++    public delegate ICollection<TItem> CreateCollectionHandler(int width, int height, string source);
++    public static event CreateCollectionHandler OnCreateCollection;
++
++    public static ICollection<TItem> CreateCollection(int width, int height, string source)
++    {
++        var grid = OnCreateCollection?.Invoke(width, height, source) ?? new DefaultCollection<TItem>(width, height);
++        if (grid.Width != width || grid.Height != height)
++            throw new InvalidOperationException("The native tile provider must preserve grid dimensions.");
++        return grid;
++    }
++
++    // Only the exact built-in provider can opt into the rectangular RLE path.
++    // A subclass with an overridden indexer must never be bypassed.
++    internal static TItem[,] GetNativeArray(ICollection<TItem> grid) =>
++        grid.GetType() == typeof(DefaultCollection<TItem>) ? ((DefaultCollection<TItem>)grid)._items : null;
++}

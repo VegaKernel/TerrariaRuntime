@@ -1,0 +1,76 @@
+diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuffer.cs
+--- a/original/Terraria/MessageBuffer.cs
++++ b/candidate/Terraria/MessageBuffer.cs
+@@ -1822,6 +1822,7 @@
+ 			if (flag18)
+ 			{
+ 				proj2.SetDefaultsFromSpawnValues();
++				TerrariaRuntime.Hooks.MessageBuffer.NotifyServerProjectileSync(this, proj2);
+ 			}
+ 			if (Main.netMode == 2)
+ 			{
+@@ -1852,6 +1853,8 @@
+ 				{
+ 					num224 = 0;
+ 				}
++				if (!TerrariaRuntime.Hooks.MessageBuffer.ResolveServerNpcHit(this, nPC7, ref num224, ref num225, ref num226, ref b17))
++					break;
+ 				nPC7.PlayerInteraction(whoAmI);
+ 			}
+ 			else
+@@ -1902,10 +1905,12 @@
+ 				{
+ 					proj.position = position2;
+ 					proj.Kill();
++					TerrariaRuntime.Hooks.MessageBuffer.NotifyServerProjectileRemoval(this, proj);
+ 				}
+ 				else
+ 				{
+ 					proj.active = false;
++					TerrariaRuntime.Hooks.MessageBuffer.NotifyServerProjectileRemoval(this, proj);
+ 				}
+ 			}
+ 			if (Main.netMode == 2)
+diff --git a/candidate/TerrariaRuntime/ServerEntityHooks.cs b/candidate/TerrariaRuntime/ServerEntityHooks.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ServerEntityHooks.cs
+@@ -0,0 +1,38 @@
++using System;
++
++namespace TerrariaRuntime
++{
++    public static partial class Hooks
++    {
++        public static partial class MessageBuffer
++        {
++            public delegate bool ServerNpcHitResolver(int attackerSlot, global::Terraria.NPC target,
++                ref int damage, ref float knockback, ref int direction, ref byte critical);
++            public static ServerNpcHitResolver ServerNpcHit { get; set; }
++            public static event Action<int, global::Terraria.Projectile> ServerProjectileSynced;
++            public static event Action<int, global::Terraria.Projectile> ServerProjectileRemoved;
++
++            public static bool ResolveServerNpcHit(global::Terraria.MessageBuffer buffer, global::Terraria.NPC target,
++                ref int damage, ref float knockback, ref int direction, ref byte critical)
++            {
++                var resolver = ServerNpcHit;
++                if (resolver is null || !global::Terraria.Main.dedServ)
++                    return true;
++                return resolver(buffer.whoAmI, target, ref damage, ref knockback, ref direction, ref critical)
++                    && damage is >= 0 and <= short.MaxValue && !float.IsNaN(knockback) && !float.IsInfinity(knockback) && direction is >= -1 and <= 1 && critical <= 1;
++            }
++
++            public static void NotifyServerProjectileSync(global::Terraria.MessageBuffer buffer, global::Terraria.Projectile projectile)
++            {
++                if (global::Terraria.Main.dedServ)
++                    ServerProjectileSynced?.Invoke(buffer.whoAmI, projectile);
++            }
++
++            public static void NotifyServerProjectileRemoval(global::Terraria.MessageBuffer buffer, global::Terraria.Projectile projectile)
++            {
++                if (global::Terraria.Main.dedServ && projectile is not null)
++                    ServerProjectileRemoved?.Invoke(buffer.whoAmI, projectile);
++            }
++        }
++    }
++}

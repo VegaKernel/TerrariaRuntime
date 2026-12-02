@@ -1,0 +1,151 @@
+diff --git a/Terraria/Chest.cs b/Terraria/Chest.cs
+index 90a67b2..aa6c8ab 100644
+--- a/Terraria/Chest.cs
++++ b/Terraria/Chest.cs
+@@ -347,7 +347,7 @@ public class Chest : IFixLoadedData
+ 		}
+ 		short num = 0;
+ 		int type = 0;
+-		Tile tileSafely = Framing.GetTileSafely(X, Y);
++		TileData tileSafely = Framing.GetTileDataSafely(X, Y);
+ 		int type2 = tileSafely.type;
+ 		int num2 = tileSafely.frameX / 36;
+ 		switch (type2)
+@@ -406,11 +406,13 @@ public class Chest : IFixLoadedData
+ 		{
+ 			for (int j = Y; j <= Y + 1; j++)
+ 			{
+-				Tile tileSafely2 = Framing.GetTileSafely(i, j);
+-				if (tileSafely2.type == type2)
++				bool canonical = Framing.TryGetTileSafely(i, j, out Tile tileSafely2);
++				if (canonical ? tileSafely2.type == type2 : type2 == 0)
+ 				{
+-					tileSafely2.frameX -= num;
+-					Main.tile[i, j] = tileSafely2;
++					if (canonical)
++						tileSafely2.frameX -= num;
++					else
++						Main.tile.ResetSlot(i, j); // Original detached empty result was assigned only for type 0.
+ 					for (int k = 0; k < 4; k++)
+ 					{
+ 						Dust.NewDust(new Vector2(i * 16, j * 16), 16, 16, type);
+@@ -428,7 +430,7 @@ public class Chest : IFixLoadedData
+ 			return false;
+ 		}
+ 		short num = 0;
+-		Tile tileSafely = Framing.GetTileSafely(X, Y);
++		TileData tileSafely = Framing.GetTileDataSafely(X, Y);
+ 		int type = tileSafely.type;
+ 		int num2 = tileSafely.frameX / 36;
+ 		switch (type)
+@@ -480,11 +482,13 @@ public class Chest : IFixLoadedData
+ 		{
+ 			for (int j = Y; j <= Y + 1; j++)
+ 			{
+-				Tile tileSafely2 = Framing.GetTileSafely(i, j);
+-				if (tileSafely2.type == type)
++				bool canonical = Framing.TryGetTileSafely(i, j, out Tile tileSafely2);
++				if (canonical ? tileSafely2.type == type : type == 0)
+ 				{
+-					tileSafely2.frameX += num;
+-					Main.tile[i, j] = tileSafely2;
++					if (canonical)
++						tileSafely2.frameX += num;
++					else
++						Main.tile.ResetSlot(i, j);
+ 				}
+ 			}
+ 		}
+diff --git a/Terraria/NPC.cs b/Terraria/NPC.cs
+index 267c9f4..7a90ebb 100644
+--- a/Terraria/NPC.cs
++++ b/Terraria/NPC.cs
+@@ -24647,11 +24647,11 @@ public class NPC : Entity
+ 				}
+ 				if (!(Main.tile[num300, num302]).IsValid)
+ 				{
+-					Main.tile[num299, num302] = new Tile();
++					Main.tile.ResetSlot(num299, num302);
+ 				}
+ 				if (!(Main.tile[num301, num302]).IsValid)
+ 				{
+-					Main.tile[num299, num302] = new Tile();
++					Main.tile.ResetSlot(num299, num302);
+ 				}
+ 				if ((Main.tile[num299, num302].nactive() && Main.tileSolid[Main.tile[num299, num302].type]) || (Main.tile[num300, num302].nactive() && Main.tileSolid[Main.tile[num300, num302].type]) || (Main.tile[num301, num302].nactive() && Main.tileSolid[Main.tile[num301, num302].type]))
+ 				{
+@@ -57214,7 +57214,7 @@ public class NPC : Entity
+ 				{
+ 					if (!(Main.tile[l, num37]).IsValid)
+ 					{
+-						Main.tile[num36, num37] = new Tile();
++						Main.tile.ResetSlot(num36, num37);
+ 					}
+ 					if (Main.tile[l, num37].active() && Main.tileSolid[Main.tile[l, num37].type])
+ 					{
+diff --git a/Terraria/TileMap.cs b/Terraria/TileMap.cs
+index 39c86e6..32be2c0 100644
+--- a/Terraria/TileMap.cs
++++ b/Terraria/TileMap.cs
+@@ -11,6 +11,43 @@ public readonly record struct TileData(ushort Type, ushort Wall, byte Liquid, us
+ {
+     public bool IsActive => (STileHeader & 0x20) != 0;
+     public bool IsHalfBrick => (STileHeader & 0x400) != 0;
++
++    // Detached read-only native field views and bit queries. There are no
++    // ref setters: writes require a canonical descriptor or explicit value.
++    public ushort type => Type;
++    public ushort wall => Wall;
++    public byte liquid => Liquid;
++    public ushort sTileHeader => STileHeader;
++    public byte bTileHeader => BTileHeader;
++    public byte bTileHeader2 => BTileHeader2;
++    public byte bTileHeader3 => BTileHeader3;
++    public short frameX => FrameX;
++    public short frameY => FrameY;
++    public bool active() => IsActive;
++    public bool nactive() => (STileHeader & 0x60) == 0x20;
++    public bool inActive() => (STileHeader & 0x40) != 0;
++    public bool halfBrick() => IsHalfBrick;
++    public byte slope() => (byte)((STileHeader & 0x7000) >> 12);
++    public byte liquidType() => (byte)((BTileHeader & 0x60) >> 5);
++    public byte color() => (byte)(STileHeader & 0x1F);
++    public byte wallColor() => (byte)(BTileHeader & 0x1F);
++    public int wallFrameX() => (BTileHeader2 & 0xF) * 36;
++    public int wallFrameY() => (BTileHeader3 & 7) * 36;
++    public byte frameNumber() => (byte)((BTileHeader2 & 0x30) >> 4);
++    public byte wallFrameNumber() => (byte)((BTileHeader2 & 0xC0) >> 6);
++    public bool wire() => (STileHeader & 0x80) != 0;
++    public bool wire2() => (STileHeader & 0x100) != 0;
++    public bool wire3() => (STileHeader & 0x200) != 0;
++    public bool wire4() => (BTileHeader & 0x80) != 0;
++    public bool actuator() => (STileHeader & 0x800) != 0;
++    public bool invisibleBlock() => (BTileHeader3 & 0x20) != 0;
++    public bool invisibleWall() => (BTileHeader3 & 0x40) != 0;
++    public bool fullbrightBlock() => (BTileHeader3 & 0x80) != 0;
++    public bool fullbrightWall() => (STileHeader & 0x8000) != 0;
++    public int blockType() => halfBrick() ? 1 : slope() == 0 ? 0 : slope() + 1;
++    public bool lava() => (BTileHeader & 0x60) == 0x20;
++    public bool honey() => (BTileHeader & 0x60) == 0x40;
++    public bool shimmer() => (BTileHeader & 0x60) == 0x60;
+ }
+ 
+ /// <summary>Experimental canonical component owner. Fixed lifetime in this compile-only branch.</summary>
+@@ -82,6 +119,17 @@ public sealed class TileMap
+         Interlocked.Or(ref presence[index >> 6], 1L << (index & 63));
+     }
+ 
++    // Explicit value reset for the few original unconditional/replacement
++    // sites. The coordinate stays authoritative; no alias object is created.
++    internal void ResetSlot(int x, int y)
++    {
++        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
++            throw new IndexOutOfRangeException();
++        int index = x * Height + y;
++        new Tile(this, index).ClearEverything();
++        Interlocked.Or(ref presence[index >> 6], 1L << (index & 63));
++    }
++
+     // Owned world reset boundary. Presence is one bit of storage metadata,
+     // not a second tile payload or per-cell object.
+     public void ResetForWorld(int activeWidth, int activeHeight)

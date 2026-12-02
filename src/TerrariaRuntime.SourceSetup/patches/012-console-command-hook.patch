@@ -1,0 +1,77 @@
+diff --git a/original/Terraria/Main.cs b/candidate/Terraria/Main.cs
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -6086,6 +6086,8 @@
+ 			text = text;
+ 			try
+ 			{
++				if (!TerrariaRuntime.Hooks.Main.InvokeCommandProcess(text))
++					continue;
+ 				if (Language.GetText("CLI.Help_Command").EqualsCommand(text))
+ 				{
+ 					Console.WriteLine(Language.GetTextValue("CLI.AvailableCommands"));
+diff --git a/candidate/TerrariaRuntime/ConsoleCommandHooks.cs b/candidate/TerrariaRuntime/ConsoleCommandHooks.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ConsoleCommandHooks.cs
+@@ -0,0 +1,60 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++
++using System;
++
++namespace TerrariaRuntime
++{
++    public static partial class Hooks
++    {
++        public static partial class Main
++        {
++            public class CommandProcessEventArgs : EventArgs
++            {
++                public HookResult? Result { get; set; }
++
++                public string Command { get; set; }
++                public string Lowered { get; set; }
++            }
++            public static event EventHandler<CommandProcessEventArgs> CommandProcess;
++
++            public static bool InvokeCommandProcess(string lowered, string raw)
++            {
++                var args = new CommandProcessEventArgs()
++                {
++                    Lowered = lowered,
++                    Command = raw,
++                };
++                CommandProcess?.Invoke(null, args);
++                return args.Result != HookResult.Cancel;
++            }
++            
++            public static bool InvokeCommandProcess(string raw)
++            {
++                var args = new CommandProcessEventArgs()
++                {
++                    Lowered = raw.ToLower(),
++                    Command = raw,
++                };
++                CommandProcess?.Invoke(null, args);
++                return args.Result != HookResult.Cancel;
++            }
++        }
++    }
++}

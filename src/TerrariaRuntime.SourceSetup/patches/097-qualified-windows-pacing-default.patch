@@ -1,0 +1,20 @@
+diff --git a/base080/TerrariaRuntime/DedicatedTickPacing.cs b/candidate/TerrariaRuntime/DedicatedTickPacing.cs
+--- a/base080/TerrariaRuntime/DedicatedTickPacing.cs
++++ b/candidate/TerrariaRuntime/DedicatedTickPacing.cs
+@@ -14,7 +14,15 @@
+     /// </summary>
+     internal static class DedicatedTickPacing
+     {
+-        internal static readonly bool Enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DEDICATED_TICK_PACING") == "1";
++        internal static readonly bool Enabled = IsEnabled();
++
++        private static bool IsEnabled()
++        {
++            string? setting = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DEDICATED_TICK_PACING");
++            // Windows integration was qualified at 255 active clients.
++            // Other OS timers retain explicit opt-in until runtime qualification.
++            return setting == "1" || (setting != "0" && OperatingSystem.IsWindows());
++        }
+         private static readonly double Period = Stopwatch.Frequency / 60d;
+         [ThreadStatic] private static SafeWaitHandle? windowsTimer;
+         [ThreadStatic] private static bool timerAttempted;

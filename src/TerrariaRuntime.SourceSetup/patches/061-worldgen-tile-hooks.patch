@@ -1,0 +1,179 @@
+diff --git a/before/Terraria/WorldGen.cs b/after/Terraria/WorldGen.cs
+index b4cfdcf..5e7fda5 100644
+--- a/before/Terraria/WorldGen.cs
++++ b/after/Terraria/WorldGen.cs
+@@ -63865,4 +63865,17 @@ public class WorldGen
+ 
+ 	public static void KillTile(int i, int j, bool fail = false, bool effectOnly = false, bool noItem = false)
++	{
++		var subscribers = global::HookEvents.Terraria.WorldGen.GetKillTileSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_KillTile(i, j, fail, effectOnly, noItem);
++			return;
++		}
++		var args = global::HookEvents.Terraria.WorldGen.InvokeKillTileWithSubscribers(null, terraria_runtime_hook_KillTile, i, j, fail, effectOnly, noItem, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_KillTile(args.i, args.j, args.fail, args.effectOnly, args.noItem);
++	}
++
++	public static void terraria_runtime_hook_KillTile(int i, int j, bool fail = false, bool effectOnly = false, bool noItem = false)
+ 	{
+ 		if (i < 0 || j < 0 || i >= Main.maxTilesX || j >= Main.maxTilesY)
+@@ -80858,4 +80871,17 @@ public class WorldGen
+ 
+ 	public static void WaterCheck()
++	{
++		var subscribers = global::HookEvents.Terraria.WorldGen.GetWaterCheckSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_WaterCheck();
++			return;
++		}
++		var args = global::HookEvents.Terraria.WorldGen.InvokeWaterCheckWithSubscribers(null, terraria_runtime_hook_WaterCheck, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_WaterCheck();
++	}
++
++	public static void terraria_runtime_hook_WaterCheck()
+ 	{
+ 		Liquid.tilesIgnoreWater(ignoreSolids: true);
+@@ -81771,4 +81797,17 @@ public class WorldGen
+ 
+ 	public static void TileFrame(int i, int j, bool resetFrame = false, bool noBreak = false)
++	{
++		var subscribers = global::HookEvents.Terraria.WorldGen.GetTileFrameSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_TileFrame(i, j, resetFrame, noBreak);
++			return;
++		}
++		var args = global::HookEvents.Terraria.WorldGen.InvokeTileFrameWithSubscribers(null, terraria_runtime_hook_TileFrame, i, j, resetFrame, noBreak, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_TileFrame(args.i, args.j, args.resetFrame, args.noBreak);
++	}
++
++	public static void terraria_runtime_hook_TileFrame(int i, int j, bool resetFrame = false, bool noBreak = false)
+ 	{
+ 		if (i <= 5 || j <= 5 || i >= Main.maxTilesX - 5 || j >= Main.maxTilesY - 5 || Main.tile[i, j] == null)
+diff --git a/after/TerrariaRuntime/HookEvents.WorldGen.Tiles.cs b/after/TerrariaRuntime/HookEvents.WorldGen.Tiles.cs
+new file mode 100644
+index 0000000..beb94fc
+--- /dev/null
++++ b/after/TerrariaRuntime/HookEvents.WorldGen.Tiles.cs
+@@ -0,0 +1,115 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++
++namespace HookEvents.Terraria;
++
++/// <summary>Source-built counterparts of the existing generated WorldGen hooks.</summary>
++public static partial class WorldGen
++{
++    public class TileFrameEventArgs
++    {
++        public delegate void OriginalMethodDelegate(int i, int j, bool resetFrame, bool noBreak);
++        public int i;
++        public int j;
++        public bool resetFrame;
++        public bool noBreak;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<TileFrameEventArgs> TileFrame;
++    internal static EventHandler<TileFrameEventArgs> GetTileFrameSubscriberSnapshot() => TileFrame;
++
++    public static TileFrameEventArgs InvokeTileFrame(object instanceAsSender, TileFrameEventArgs.OriginalMethodDelegate originalMethod, int i, int j, bool resetFrame, bool noBreak) =>
++        InvokeTileFrameWithSubscribers(instanceAsSender, originalMethod, i, j, resetFrame, noBreak, TileFrame);
++
++    internal static TileFrameEventArgs InvokeTileFrameWithSubscribers(
++        object instanceAsSender, TileFrameEventArgs.OriginalMethodDelegate originalMethod, int i, int j, bool resetFrame, bool noBreak, EventHandler<TileFrameEventArgs> subscribers)
++    {
++        var args = new TileFrameEventArgs
++        {
++            OriginalMethod = originalMethod,
++            i = i,
++            j = j,
++            resetFrame = resetFrame,
++            noBreak = noBreak,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class KillTileEventArgs
++    {
++        public delegate void OriginalMethodDelegate(int i, int j, bool fail, bool effectOnly, bool noItem);
++        public int i;
++        public int j;
++        public bool fail;
++        public bool effectOnly;
++        public bool noItem;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<KillTileEventArgs> KillTile;
++    internal static EventHandler<KillTileEventArgs> GetKillTileSubscriberSnapshot() => KillTile;
++
++    public static KillTileEventArgs InvokeKillTile(object instanceAsSender, KillTileEventArgs.OriginalMethodDelegate originalMethod, int i, int j, bool fail, bool effectOnly, bool noItem) =>
++        InvokeKillTileWithSubscribers(instanceAsSender, originalMethod, i, j, fail, effectOnly, noItem, KillTile);
++
++    internal static KillTileEventArgs InvokeKillTileWithSubscribers(
++        object instanceAsSender, KillTileEventArgs.OriginalMethodDelegate originalMethod, int i, int j, bool fail, bool effectOnly, bool noItem, EventHandler<KillTileEventArgs> subscribers)
++    {
++        var args = new KillTileEventArgs
++        {
++            OriginalMethod = originalMethod,
++            i = i,
++            j = j,
++            fail = fail,
++            effectOnly = effectOnly,
++            noItem = noItem,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class WaterCheckEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<WaterCheckEventArgs> WaterCheck;
++    internal static EventHandler<WaterCheckEventArgs> GetWaterCheckSubscriberSnapshot() => WaterCheck;
++
++    public static WaterCheckEventArgs InvokeWaterCheck(object instanceAsSender, WaterCheckEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeWaterCheckWithSubscribers(instanceAsSender, originalMethod, WaterCheck);
++
++    internal static WaterCheckEventArgs InvokeWaterCheckWithSubscribers(
++        object instanceAsSender, WaterCheckEventArgs.OriginalMethodDelegate originalMethod, EventHandler<WaterCheckEventArgs> subscribers)
++    {
++        var args = new WaterCheckEventArgs
++        {
++            OriginalMethod = originalMethod,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++}

@@ -1,0 +1,165 @@
+diff --git a/original/Terraria/NetMessage.cs b/candidate/Terraria/NetMessage.cs
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -90,6 +90,29 @@
+ 	}
+ 
+ 	public static void SendData(int msgType, int remoteClient = -1, int ignoreClient = -1, NetworkText text = null, int number = 0, float number2 = 0f, float number3 = 0f, float number4 = 0f, int number5 = 0, int number6 = 0, int number7 = 0)
++	{
++		if (!TerrariaRuntime.Hooks.NetMessage.HasSendDataSubscribers)
++		{
++			orig_SendData(msgType, remoteClient, ignoreClient, text, number, number2, number3, number4, number5, number6, number7);
++			return;
++		}
++		var args = new TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs
++		{
++			Event = TerrariaRuntime.HookEvent.Before,
++			MsgType = msgType, RemoteClient = remoteClient, IgnoreClient = ignoreClient, Text = text,
++			Number = number, Number2 = number2, Number3 = number3, Number4 = number4,
++			Number5 = number5, Number6 = number6, Number7 = number7
++		};
++		if (TerrariaRuntime.Hooks.NetMessage.InvokeSendData(args) != TerrariaRuntime.HookResult.Cancel)
++		{
++			orig_SendData(args.MsgType, args.RemoteClient, args.IgnoreClient, args.Text, args.Number, args.Number2,
++				args.Number3, args.Number4, args.Number5, args.Number6, args.Number7);
++			args.Event = TerrariaRuntime.HookEvent.After;
++			TerrariaRuntime.Hooks.NetMessage.InvokeSendData(args);
++		}
++	}
++
++	public static void orig_SendData(int msgType, int remoteClient = -1, int ignoreClient = -1, NetworkText text = null, int number = 0, float number2 = 0f, float number3 = 0f, float number4 = 0f, int number5 = 0, int number6 = 0, int number7 = 0)
+ 	{
+ 		if (Main.netMode == 0)
+ 		{
+@@ -2931,8 +2954,8 @@
+ 		SendData(14, -1, plr, null, plr);
+ 		if (Netplay.Clients[plr].IsAnnouncementCompleted)
+ 		{
+-			ChatHelper.BroadcastChatMessage(NetworkText.FromKey(Lang.mp[20].Key, Netplay.Clients[plr].Name), new Color(255, 240, 20), plr);
+-			Console.WriteLine(Lang.mp[20].Format(Netplay.Clients[plr].Name));
++			if (TerrariaRuntime.Hooks.NetMessage.InvokePlayerAnnounce(NetworkText.FromKey(Lang.mp[20].Key, Netplay.Clients[plr].Name), new Color(255, 240, 20), plr, plr, -1, plr))
++				Console.WriteLine(Lang.mp[20].Format(Netplay.Clients[plr].Name));
+ 			Netplay.Clients[plr].Name = "Anonymous";
+ 		}
+ 		Player.Hooks.PlayerDisconnect(plr);
+@@ -2944,8 +2967,8 @@
+ 		if (!Netplay.Clients[plr].IsAnnouncementCompleted)
+ 		{
+ 			Netplay.Clients[plr].IsAnnouncementCompleted = true;
+-			ChatHelper.BroadcastChatMessage(NetworkText.FromKey(Lang.mp[19].Key, Main.player[plr].name), new Color(255, 240, 20), plr);
+-			Console.WriteLine(Lang.mp[19].Format(Main.player[plr].name));
++			if (TerrariaRuntime.Hooks.NetMessage.InvokePlayerAnnounce(NetworkText.FromKey(Lang.mp[19].Key, Main.player[plr].name), new Color(255, 240, 20), plr, plr, -1, plr))
++				Console.WriteLine(Lang.mp[19].Format(Main.player[plr].name));
+ 		}
+ 		for (int i = 0; i < 255; i++)
+ 		{
+diff --git a/candidate/TerrariaRuntime/ServerSendRouting.cs b/candidate/TerrariaRuntime/ServerSendRouting.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ServerSendRouting.cs
+@@ -0,0 +1,105 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++using Terraria.Localization;
++using Microsoft.Xna.Framework;
++
++namespace TerrariaRuntime
++{
++    public enum NetMode : int
++    {
++        SinglePlayer = 0, Client = 1, Server = 2
++    }
++
++    public static partial class Hooks
++    {
++        public static partial class NetMessage
++        {
++            public class SendDataEventArgs : EventArgs
++            {
++                public HookEvent Event { get; set; }
++                public HookResult? Result { get; set; }
++                public int BufferId { get; set; }
++                public int MsgType { get; set; }
++                public int RemoteClient { get; set; }
++                public int IgnoreClient { get; set; }
++                public NetworkText Text { get; set; }
++                public int Number { get; set; }
++                public float Number2 { get; set; }
++                public float Number3 { get; set; }
++                public float Number4 { get; set; }
++                public int Number5 { get; set; }
++                public int Number6 { get; set; }
++                public int Number7 { get; set; }
++            }
++            public static event EventHandler<SendDataEventArgs> SendData;
++            internal static bool HasSendDataSubscribers => SendData != null;
++
++            public static HookResult? InvokeSendData(SendDataEventArgs args)
++            {
++                SendData?.Invoke(null, args);
++                return args.Result;
++            }
++
++            [Flags]
++            public enum PlayerAnnounceResult : byte
++            {
++                None = 0,
++
++                SendToPlayer = 1,
++                WriteToConsole = 2,
++
++                Default = SendToPlayer | WriteToConsole,
++            }
++            public class PlayerAnnounceEventArgs : EventArgs
++            {
++                public PlayerAnnounceResult Result { get; set; } = PlayerAnnounceResult.Default;
++
++                public int Index { get; set; }
++                public NetworkText Text { get; set; }
++                public Color Color { get; set; }
++                public int ExcludedPlayer { get; set; }
++                public int Plr { get; set; }
++                public int ToWho { get; set; }
++                public int FromWh { get; set; }
++
++                public PlayerAnnounceEventArgs(NetworkText text) => Text = text;
++            }
++            public static event EventHandler<PlayerAnnounceEventArgs>? PlayerAnnounce;
++
++            public static bool InvokePlayerAnnounce(NetworkText text, Color color, int excludedPlayer, int plr, int toWho, int fromWho)
++            {
++                var args = new PlayerAnnounceEventArgs(text)
++                {
++                    Color = color,
++                    ExcludedPlayer = excludedPlayer,
++                    Plr = plr,
++                    ToWho = toWho,
++                    FromWh = fromWho,
++                };
++                PlayerAnnounce?.Invoke(null, args);
++
++                if ((args.Result & PlayerAnnounceResult.SendToPlayer) != 0)
++                    Terraria.Chat.ChatHelper.BroadcastChatMessage(args.Text, args.Color, args.ExcludedPlayer);
++
++                return (args.Result & PlayerAnnounceResult.WriteToConsole) != 0;
++            }
++        }
++    }
++}

@@ -184,6 +184,55 @@ Console.WriteLine($"Unsubscribed calls={iterations}; allocated={allocated}; elap
 if (!args.Contains("--baseline"))
     Require(allocated <= 1024, "Unobserved calls must not allocate hook state");
 
+// Writer creation is part of native SendData on every serialized packet.
+// A legacy subscriber may replace ownership of the writer; preserve its multicast semantics.
+using (var writerOutput = new MemoryStream())
+using (var replacementOutput = new MemoryStream())
+{
+    var replacement = new PacketWriter(replacementOutput);
+    int firstCalls = 0, secondCalls = 0;
+    void ReplaceWriter(object? _, SendHooks.CreatePacketWriterEventArgs eventArgs)
+    {
+        firstCalls++;
+        eventArgs.PacketWriter = replacement;
+        SendHooks.CreatePacketWriter -= ObserveWriter;
+    }
+    void ObserveWriter(object? _, SendHooks.CreatePacketWriterEventArgs eventArgs)
+    {
+        secondCalls++;
+        Require(ReferenceEquals(eventArgs.PacketWriter, replacement), "Writer subscribers share one argument instance");
+    }
+    SendHooks.CreatePacketWriter += ReplaceWriter;
+    SendHooks.CreatePacketWriter += ObserveWriter;
+    try
+    {
+        Require(ReferenceEquals(SendHooks.InvokeCreatePacketWriter(writerOutput), replacement) && firstCalls == 1 && secondCalls == 1,
+            "Writer creation honors the captured multicast subscriber snapshot and replacement");
+        Require(ReferenceEquals(SendHooks.InvokeCreatePacketWriter(writerOutput), replacement) && firstCalls == 2 && secondCalls == 1,
+            "Writer unsubscription is visible to the next invocation");
+    }
+    finally
+    {
+        SendHooks.CreatePacketWriter -= ReplaceWriter;
+        SendHooks.CreatePacketWriter -= ObserveWriter;
+    }
+
+    void ObserveDefault(object? _, SendHooks.CreatePacketWriterEventArgs eventArgs) =>
+        Require(eventArgs.PacketWriter is null, "Observed default writer is created after the event");
+    SendHooks.CreatePacketWriter += ObserveDefault;
+    try { SendHooks.InvokeCreatePacketWriter(writerOutput).Write((byte)42); }
+    finally { SendHooks.CreatePacketWriter -= ObserveDefault; }
+    Require(writerOutput.Length == 1 && writerOutput.GetBuffer()[0] == 42 && replacementOutput.Length == 0,
+        "Default writer still uses the native stream");
+}
+
+var directWriter = MeasureWriterCreation(static output => new PacketWriter(output), iterations);
+var nativeWriter = MeasureWriterCreation(SendHooks.InvokeCreatePacketWriter, iterations);
+Console.WriteLine($"Direct writer calls={iterations}; allocated={directWriter.Bytes}; elapsed_ms={directWriter.Elapsed.TotalMilliseconds:F2}");
+Console.WriteLine($"Unobserved writer calls={iterations}; allocated={nativeWriter.Bytes}; elapsed_ms={nativeWriter.Elapsed.TotalMilliseconds:F2}");
+if (!args.Contains("--baseline"))
+    Require(nativeWriter.Bytes <= directWriter.Bytes + 1024, "Unobserved writer creation must not allocate event args");
+
 // Exercise the real native byte hook ABI, including mixed old/new subscribers.
 var socket = new RecordingSocket();
 byte[] buffer = [5, 0, 13, 1, 2];
@@ -312,6 +361,27 @@ Netplay.Clients[fixtureSlot] = ordinaryClient;
 SendHooks.SendSerializedPacket(serialized, fixtureSlot);
 Require(ordinarySocket.Sends == 1 && ordinarySocket.LastArray!.Length == 5 && !ReferenceEquals(ordinarySocket.LastArray, serialized.GetBuffer()), "Unknown socket retains an independent exact-sized array");
 Console.WriteLine("HookEmitter smoke passed.");
+
+static (long Bytes, TimeSpan Elapsed) MeasureWriterCreation(Func<MemoryStream, PacketWriter> create, int iterations)
+{
+    using var output = new MemoryStream(4);
+    for (int i = 0; i < 50_000; i++)
+    {
+        output.Position = 0;
+        create(output).Write(i);
+    }
+    long allocated = GC.GetAllocatedBytesForCurrentThread();
+    long started = Stopwatch.GetTimestamp();
+    for (int i = 0; i < iterations; i++)
+    {
+        output.Position = 0;
+        create(output).Write(i);
+    }
+    TimeSpan elapsed = Stopwatch.GetElapsedTime(started);
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+    Require(output.Length == 4 && BitConverter.ToInt32(output.GetBuffer()) == iterations - 1, "Writer preserves serialized bytes");
+    return (bytes, elapsed);
+}
 
 static void ReplaceWarningTimes(object? _, HookEvents.Terraria.Main.GetMoonlordSmolBulletWarningTimesEventArgs args)
 {

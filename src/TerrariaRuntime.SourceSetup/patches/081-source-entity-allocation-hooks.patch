@@ -1,0 +1,90 @@
+diff --git a/base081/Terraria/NPC.cs b/candidate/Terraria/NPC.cs
+index f2b97a7..6990a9c 100644
+--- a/base081/Terraria/NPC.cs
++++ b/candidate/Terraria/NPC.cs
+@@ -81446,7 +81446,13 @@ public class NPC : Entity
+ 		}
+ 	}
+ 
+-	internal static NPC NewNPCInstanceInSlot(int slot, byte generation = 0)
++	public static NPC NewNPCInstanceInSlot(int slot, byte generation = 0)
++	{
++		var continuation = global::On.Terraria.NPC.GetNewNPCInstanceInSlotContinuation();
++		return continuation == null ? terraria_runtime_on_NewNPCInstanceInSlot(slot, generation) : continuation(slot, generation);
++	}
++
++	internal static global::Terraria.NPC terraria_runtime_on_NewNPCInstanceInSlot(int slot, byte generation)
+ 	{
+ 		if (Main.netMode == 2 && Main.npc[slot].spawnNeedsSyncing)
+ 		{
+diff --git a/base081/Terraria/Projectile.cs b/candidate/Terraria/Projectile.cs
+index ce2ea0c..59843e5 100644
+--- a/base081/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -10880,7 +10880,13 @@ public class Projectile : Entity
+ 		return result;
+ 	}
+ 
+-	internal static Projectile NewProjectileSetup(ProjectileKey key = default(ProjectileKey))
++	public static Projectile NewProjectileSetup(ProjectileKey key = default(ProjectileKey))
++	{
++		var continuation = global::On.Terraria.Projectile.GetNewProjectileSetupContinuation();
++		return continuation == null ? terraria_runtime_on_NewProjectileSetup(key) : continuation(key);
++	}
++
++	internal static global::Terraria.Projectile terraria_runtime_on_NewProjectileSetup(global::Terraria.DataStructures.ProjectileKey key)
+ 	{
+ 		int num = 1000;
+ 		int num2 = 0;
+diff --git a/candidate/TerrariaRuntime/On.NPC.081.Source.cs b/candidate/TerrariaRuntime/On.NPC.081.Source.cs
+new file mode 100644
+index 0000000..369a5f1
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.NPC.081.Source.cs
+@@ -0,0 +1,20 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hooks for native NPC boundaries.</summary>
++public static partial class NPC
++{
++    public delegate global::Terraria.NPC orig_NewNPCInstanceInSlot(int slot, byte generation);
++    public delegate global::Terraria.NPC hook_NewNPCInstanceInSlot(orig_NewNPCInstanceInSlot orig, int slot, byte generation);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_NewNPCInstanceInSlot, hook_NewNPCInstanceInSlot> NewNPCInstanceInSlotChain =
++        new(static (int slot, byte generation) => global::Terraria.NPC.terraria_runtime_on_NewNPCInstanceInSlot(slot, generation),
++            static (hook, next) => (int slot, byte generation) => hook(next, slot, generation));
++
++    public static event hook_NewNPCInstanceInSlot NewNPCInstanceInSlot
++    {
++        add => NewNPCInstanceInSlotChain.Add(value);
++        remove => NewNPCInstanceInSlotChain.Remove(value);
++    }
++
++    internal static orig_NewNPCInstanceInSlot GetNewNPCInstanceInSlotContinuation() => NewNPCInstanceInSlotChain.Current;
++}
+diff --git a/candidate/TerrariaRuntime/On.Projectile.081.Source.cs b/candidate/TerrariaRuntime/On.Projectile.081.Source.cs
+new file mode 100644
+index 0000000..91d3d84
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.Projectile.081.Source.cs
+@@ -0,0 +1,20 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hooks for native Projectile boundaries.</summary>
++public static partial class Projectile
++{
++    public delegate global::Terraria.Projectile orig_NewProjectileSetup(global::Terraria.DataStructures.ProjectileKey key);
++    public delegate global::Terraria.Projectile hook_NewProjectileSetup(orig_NewProjectileSetup orig, global::Terraria.DataStructures.ProjectileKey key);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_NewProjectileSetup, hook_NewProjectileSetup> NewProjectileSetupChain =
++        new(static (global::Terraria.DataStructures.ProjectileKey key) => global::Terraria.Projectile.terraria_runtime_on_NewProjectileSetup(key),
++            static (hook, next) => (global::Terraria.DataStructures.ProjectileKey key) => hook(next, key));
++
++    public static event hook_NewProjectileSetup NewProjectileSetup
++    {
++        add => NewProjectileSetupChain.Add(value);
++        remove => NewProjectileSetupChain.Remove(value);
++    }
++
++    internal static orig_NewProjectileSetup GetNewProjectileSetupContinuation() => NewProjectileSetupChain.Current;
++}

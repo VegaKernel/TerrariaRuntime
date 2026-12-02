@@ -1,0 +1,192 @@
+diff --git a/candidate/TerrariaRuntime/SourceHookChain.cs b/candidate/TerrariaRuntime/SourceHookChain.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/SourceHookChain.cs
+@@ -0,0 +1,55 @@
++using System;
++using System.Threading;
++using System.Collections.Generic;
++
++namespace TerrariaRuntime;
++
++// A subscription rebuilds a continuation chain once. Native callers capture
++// one immutable delegate; removal does not invalidate an in-flight chain.
++internal sealed class SourceHookChain<TOrig, THook>
++    where TOrig : Delegate where THook : Delegate
++{
++    private readonly object gate = new();
++    private readonly TOrig original;
++    private readonly Func<THook, TOrig, TOrig> bind;
++    private readonly List<THook> handlers = new();
++    private TOrig current;
++
++    internal SourceHookChain(TOrig original, Func<THook, TOrig, TOrig> bind)
++    {
++        this.original = original;
++        this.bind = bind;
++    }
++
++    internal TOrig Current => Volatile.Read(ref current);
++
++    internal void Add(THook handler)
++    {
++        if (handler == null) return;
++        lock (gate)
++        {
++            if (handlers.Contains(handler))
++                throw new ArgumentException("This handler is already registered.", nameof(handler));
++            handlers.Add(handler);
++            Publish();
++        }
++    }
++
++    internal void Remove(THook handler)
++    {
++        if (handler == null) return;
++        lock (gate)
++        {
++            if (!handlers.Remove(handler)) return;
++            Publish();
++        }
++    }
++
++    private void Publish()
++    {
++        TOrig next = original;
++        foreach (THook handler in handlers)
++            next = bind(handler, next);
++        Volatile.Write(ref current, handlers.Count == 0 ? null : next);
++    }
++}
+diff --git a/base080/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuffer.cs
+--- a/base080/Terraria/MessageBuffer.cs
++++ b/candidate/Terraria/MessageBuffer.cs
+@@ -124,6 +124,15 @@
+ 	}
+ 
+ 	public void GetData(int start, int length, out int messageType)
++	{
++		var continuation = global::On.Terraria.MessageBuffer.GetGetDataContinuation();
++		if (continuation == null)
++			terraria_runtime_on_GetData(start, length, out messageType);
++		else
++			continuation(this, start, length, out messageType);
++	}
++
++	internal void terraria_runtime_on_GetData(int start, int length, out int messageType)
+ 	{
+ 		if (whoAmI < 256)
+ 		{
+diff --git a/candidate/TerrariaRuntime/On.MessageBuffer.Source.cs b/candidate/TerrariaRuntime/On.MessageBuffer.Source.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.MessageBuffer.Source.cs
+@@ -0,0 +1,20 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hook for the original native boundary.</summary>
++public static partial class MessageBuffer
++{
++    public delegate void orig_GetData(global::Terraria.MessageBuffer self, int start, int length, out int messageType);
++    public delegate void hook_GetData(orig_GetData orig, global::Terraria.MessageBuffer self, int start, int length, out int messageType);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_GetData, hook_GetData> GetDataChain =
++        new(static (global::Terraria.MessageBuffer self, int start, int length, out int messageType) => self.terraria_runtime_on_GetData(start, length, out messageType),
++            static (hook, next) => (global::Terraria.MessageBuffer self, int start, int length, out int messageType) => hook(next, self, start, length, out messageType));
++
++    public static event hook_GetData GetData
++    {
++        add => GetDataChain.Add(value);
++        remove => GetDataChain.Remove(value);
++    }
++
++    internal static orig_GetData GetGetDataContinuation() => GetDataChain.Current;
++}
+diff --git a/base080/Terraria/WorldGen.cs b/candidate/Terraria/WorldGen.cs
+--- a/base080/Terraria/WorldGen.cs
++++ b/candidate/Terraria/WorldGen.cs
+@@ -49452,6 +49452,15 @@
+ 	}
+ 
+ 	public static void Check3x2(int i, int j, int type)
++	{
++		var continuation = global::On.Terraria.WorldGen.GetCheck3x2Continuation();
++		if (continuation == null)
++			terraria_runtime_on_Check3x2(i, j, type);
++		else
++			continuation(i, j, type);
++	}
++
++	internal static void terraria_runtime_on_Check3x2(int i, int j, int type)
+ 	{
+ 		if (destroyObject)
+ 		{
+diff --git a/candidate/TerrariaRuntime/On.WorldGen.Source.cs b/candidate/TerrariaRuntime/On.WorldGen.Source.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.WorldGen.Source.cs
+@@ -0,0 +1,20 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hook for the original native boundary.</summary>
++public static partial class WorldGen
++{
++    public delegate void orig_Check3x2(int i, int j, int type);
++    public delegate void hook_Check3x2(orig_Check3x2 orig, int i, int j, int type);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_Check3x2, hook_Check3x2> Check3x2Chain =
++        new(static (int i, int j, int type) => global::Terraria.WorldGen.terraria_runtime_on_Check3x2(i, j, type),
++            static (hook, next) => (int i, int j, int type) => hook(next, i, j, type));
++
++    public static event hook_Check3x2 Check3x2
++    {
++        add => Check3x2Chain.Add(value);
++        remove => Check3x2Chain.Remove(value);
++    }
++
++    internal static orig_Check3x2 GetCheck3x2Continuation() => Check3x2Chain.Current;
++}
+diff --git a/base080/Terraria/Wiring.cs b/candidate/Terraria/Wiring.cs
+--- a/base080/Terraria/Wiring.cs
++++ b/candidate/Terraria/Wiring.cs
+@@ -524,6 +524,15 @@
+ 
+ 	private static void TripWire(int left, int top, int width, int height)
+ 	{
++		var continuation = global::On.Terraria.Wiring.GetTripWireContinuation();
++		if (continuation == null)
++			terraria_runtime_on_TripWire(left, top, width, height);
++		else
++			continuation(left, top, width, height);
++	}
++
++	internal static void terraria_runtime_on_TripWire(int left, int top, int width, int height)
++	{
+ 		if (Main.netMode == 1)
+ 		{
+ 			return;
+diff --git a/candidate/TerrariaRuntime/On.Wiring.Source.cs b/candidate/TerrariaRuntime/On.Wiring.Source.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.Wiring.Source.cs
+@@ -0,0 +1,20 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hook for the original native boundary.</summary>
++public static partial class Wiring
++{
++    public delegate void orig_TripWire(int left, int top, int width, int height);
++    public delegate void hook_TripWire(orig_TripWire orig, int left, int top, int width, int height);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_TripWire, hook_TripWire> TripWireChain =
++        new(static (int left, int top, int width, int height) => global::Terraria.Wiring.terraria_runtime_on_TripWire(left, top, width, height),
++            static (hook, next) => (int left, int top, int width, int height) => hook(next, left, top, width, height));
++
++    public static event hook_TripWire TripWire
++    {
++        add => TripWireChain.Add(value);
++        remove => TripWireChain.Remove(value);
++    }
++
++    internal static orig_TripWire GetTripWireContinuation() => TripWireChain.Current;
++}

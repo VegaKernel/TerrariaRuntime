@@ -1,0 +1,16 @@
+diff --git a/Terraria/Framing.cs b/Terraria/Framing.cs
+index 7756b7e..1b59d9b 100644
+--- a/Terraria/Framing.cs
++++ b/Terraria/Framing.cs
+@@ -462,8 +462,8 @@ public class Framing
+ 	{
+ 		if (TryGetTileSafely(i, j, out Tile tile))
+ 			return tile;
+-		// Unresolved native detached mutable result. Do not return a shared
+-		// sentinel or turn a missing coordinate into a real world mutation.
+-		return new Tile();
++		// Diagnostic-only build: report the unresolved native call chain.
++		// This is deliberately not a substitute detached object or sentinel.
++		throw new System.NotSupportedException($"SOA_DIAGNOSTIC_UNPORTED_DETACHED_TILE: ({i}, {j})");
+ 	}
+ }

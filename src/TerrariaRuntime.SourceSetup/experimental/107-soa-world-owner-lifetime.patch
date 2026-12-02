@@ -1,0 +1,107 @@
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -1740,7 +1740,16 @@
+ 
+ 	public static WorldMap Map;
+ 
+-	public static readonly TileMap tile = new TileMap(maxTilesX, maxTilesY);
++	public static TileMap tile { get; private set; } = new TileMap(maxTilesX, maxTilesY);
++
++	// WorldGen.clearWorld owns this exclusive, disconnected-world boundary.
++	// Descriptors from the previous owner can never address the new world.
++	internal static void ResetNativeTileMap()
++	{
++		TileMap next = tile.HasPublished ? new TileMap(tile.Width, tile.Height) : tile;
++		next.InitializeWorld(maxTilesX, maxTilesY);
++		tile = next;
++	}
+ 
+ 	public static Dust[] dust = new Dust[6001];
+ 
+--- a/original/Terraria/WorldGen.cs
++++ b/candidate/Terraria/WorldGen.cs
+@@ -6860,6 +6860,8 @@
+ 
+ 	public static void clearWorld()
+ 	{
++		if (Main.dedServ && Netplay.HasFullyConnectedClients)
++			throw new InvalidOperationException("Cannot clear the native world while clients are connected.");
+ 		TimeLogger.Reset();
+ 		RecordReplay.Reset();
+ 		ResetTreeShakes();
+@@ -7065,7 +7067,7 @@
+ 		// presence is not migrated by treating missing cells as empty.
+ 		if (Main.netMode == 1)
+ 			throw new System.NotSupportedException("SoA client tile presence is not migrated.");
+-		Main.tile.ResetForWorld(Main.maxTilesX, Main.maxTilesY);
++		Main.ResetNativeTileMap();
+ 		lastMaxTilesX = Main.maxTilesX;
+ 		lastMaxTilesY = Main.maxTilesY;
+ 		if (Main.netMode != 2)
+--- a/original/Terraria/TileMap.cs
++++ b/candidate/Terraria/TileMap.cs
+@@ -58,6 +58,9 @@
+     internal readonly byte[] Liquids, Header1, Header2, Header3;
+     private readonly long[] presence;
+     private readonly object[] writeLocks;
++    private int published;
++    private int activeWidth, activeHeight;
++    internal bool HasPublished => Volatile.Read(ref published) != 0;
+ 
+     public int Width { get; }
+     public int Height { get; }
+@@ -125,8 +128,10 @@
+         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
+             throw new IndexOutOfRangeException();
+         int index = x * Height + y;
++        // Native callers own exclusive initialization of this coordinate.
+         if (IsPresent(index))
+             throw new InvalidOperationException("Tile initialization requires an absent slot.");
++        Volatile.Write(ref published, 1);
+         new Tile(this, index).ClearEverything();
+         Interlocked.Or(ref presence[index >> 6], 1L << (index & 63));
+     }
+@@ -135,6 +140,7 @@
+     // sites. The coordinate stays authoritative; no alias object is created.
+     internal void ResetSlot(int x, int y)
+     {
++        Volatile.Write(ref published, 1);
+         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
+             throw new IndexOutOfRangeException();
+         int index = x * Height + y;
+@@ -144,20 +150,15 @@
+ 
+     // Owned world reset boundary. Presence is one bit of storage metadata,
+     // not a second tile payload or per-cell object.
+-    public void ResetForWorld(int activeWidth, int activeHeight)
++    internal void InitializeWorld(int activeWidth, int activeHeight)
+     {
+         if ((uint)activeWidth > (uint)Width || (uint)activeHeight > (uint)Height)
+             throw new ArgumentOutOfRangeException(nameof(activeWidth));
+-        Array.Clear(Types);
+-        Array.Clear(Walls);
+-        Array.Clear(Flags);
+-        Array.Clear(FramesX);
+-        Array.Clear(FramesY);
+-        Array.Clear(Liquids);
+-        Array.Clear(Header1);
+-        Array.Clear(Header2);
+-        Array.Clear(Header3);
+-        Array.Clear(presence);
++        if (Interlocked.Exchange(ref published, 1) != 0)
++            throw new InvalidOperationException("A published tile owner cannot be reused for another world.");
++        this.activeWidth = activeWidth;
++        this.activeHeight = activeHeight;
++        // New owner arrays are zeroed by the CLR. No redundant full-map clear.
+         if (activeHeight == 0) return;
+         for (int x = 0; x < activeWidth; x++)
+         {
+@@ -180,7 +181,7 @@
+     // exceed that column. It captures the source tile before expanding.
+     public void Fill(int x, int y, int count, in TileData value)
+     {
+-        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height || count < 1 || count > Height - y)
++        if ((uint)x >= (uint)activeWidth || (uint)y >= (uint)activeHeight || count < 1 || count > activeHeight - y)
+             throw new ArgumentOutOfRangeException(nameof(count));
+         int index = x * Height + y;
+         if (count < 4)

@@ -1,0 +1,359 @@
+diff --git a/original/Terraria/NetMessage.cs b/candidate/Terraria/NetMessage.cs
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -128,12 +128,8 @@
+ 		}
+ 		lock (buffer[num])
+ 		{
+-			BinaryWriter writer = buffer[num].writer;
+-			if (writer == null)
+-			{
+-				buffer[num].ResetWriter();
+-				writer = buffer[num].writer;
+-			}
++			using var output = new MemoryStream();
++			var writer = TerrariaRuntime.Hooks.NetMessage.InvokeCreatePacketWriter(output);
+ 			writer.BaseStream.Position = 0L;
+ 			long position = writer.BaseStream.Position;
+ 			writer.BaseStream.Position += 2L;
+@@ -1795,7 +1791,7 @@
+ 			{
+ 				if (Netplay.Connection.IsConnected())
+ 				{
+-					SendPacketToServer(buffer[num].writeBuffer);
++					TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, 256);
+ 				}
+ 			}
+ 			else if (remoteClient == -1)
+@@ -1809,7 +1805,7 @@
+ 					{
+ 						if (num29 != ignoreClient && buffer[num29].broadcast && Netplay.Clients[num29].IsConnected())
+ 						{
+-							SendPacket(buffer[num].writeBuffer, num29);
++							TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num29);
+ 						}
+ 					}
+ 					break;
+@@ -1820,7 +1816,7 @@
+ 					{
+ 						if (num25 != ignoreClient && buffer[num25].broadcast && Netplay.Clients[num25].IsConnected() && Netplay.Clients[num25].SectionRange((int)Math.Max(number3, number4), number, (int)number2))
+ 						{
+-							SendPacket(buffer[num].writeBuffer, num25);
++							TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num25);
+ 						}
+ 					}
+ 					break;
+@@ -1853,7 +1849,7 @@
+ 							}
+ 							nPC4.playerNetSyncState[num27] = default(NPC.PlayerNetSyncState);
+ 						}
+-						SendPacket(buffer[num].writeBuffer, num27);
++						TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num27);
+ 					}
+ 					break;
+ 				}
+@@ -1864,7 +1860,7 @@
+ 					{
+ 						if (num30 != ignoreClient && buffer[num30].broadcast && Netplay.Clients[num30].IsConnected() && (nPC5.life <= 0 || Netplay.Clients[num30].IsSectionActive(nPC5.NetSectionCoordinates)))
+ 						{
+-							SendPacket(buffer[num].writeBuffer, num30);
++							TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num30);
+ 						}
+ 					}
+ 					break;
+@@ -1875,7 +1871,7 @@
+ 					{
+ 						if (num28 != ignoreClient && buffer[num28].broadcast && Netplay.Clients[num28].IsConnected())
+ 						{
+-							SendPacket(buffer[num].writeBuffer, num28);
++							TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num28);
+ 						}
+ 					}
+ 					break;
+@@ -1903,7 +1899,7 @@
+ 							}
+ 							projectile2.netSyncSkippedForPlayer[num26] = false;
+ 						}
+-						SendPacket(buffer[num].writeBuffer, num26);
++						TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num26);
+ 					}
+ 					break;
+ 				}
+@@ -1913,7 +1909,7 @@
+ 					{
+ 						if (num24 != ignoreClient && (buffer[num24].broadcast || (Netplay.Clients[num24].State >= 3 && msgType == 10) || msgType == 163) && Netplay.Clients[num24].IsConnected())
+ 						{
+-							SendPacket(buffer[num].writeBuffer, num24);
++							TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num24);
+ 						}
+ 					}
+ 					break;
+@@ -1931,7 +1927,7 @@
+ 					Main.projectile[number].netSyncSkippedForPlayer[remoteClient] = false;
+ 					break;
+ 				}
+-				SendPacket(buffer[num].writeBuffer, remoteClient);
++				TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, remoteClient);
+ 			}
+ 			if (Main.verboseNetplay)
+ 			{
+@@ -1940,7 +1936,7 @@
+ 				}
+ 				for (int num32 = 0; num32 < num23; num32++)
+ 				{
+-					_ = buffer[num].writeBuffer[num32];
++					_ = output.GetBuffer()[num32];
+ 				}
+ 			}
+ 			buffer[num].writeLocked = false;
+@@ -1956,7 +1952,7 @@
+ 		SendPacket(data, 256);
+ 	}
+ 
+-	private static void SendPacket(byte[] data, int remoteClient)
++	public static void SendPacket(byte[] data, int remoteClient)
+ 	{
+ 		try
+ 		{
+@@ -1966,11 +1962,12 @@
+ 			Main.ActiveNetDiagnosticsUI.CountSentMessage(messageId, num);
+ 			if (!Main.dedServ)
+ 			{
+-				Netplay.Connection.Socket.AsyncSend(data, 0, num, Netplay.Connection.ClientWriteCallBack);
++				TerrariaRuntime.Hooks.NetMessage.InvokeSendBytes(Netplay.Connection.Socket, data, 0, num, Netplay.Connection.ClientWriteCallBack, null, remoteClient);
+ 			}
+ 			else
+ 			{
+-				Netplay.Clients[remoteClient].Socket.AsyncSend(data, 0, num, Netplay.Clients[remoteClient].ServerWriteCallBack);
++				var client = Netplay.Clients[remoteClient];
++				TerrariaRuntime.Hooks.NetMessage.InvokeSendBytes(client.Socket, data, 0, num, client.TerrariaRuntimeGetServerWriteCallback(), null, remoteClient);
+ 			}
+ 		}
+ 		catch
+diff --git a/original/Terraria/RemoteClient.cs b/candidate/Terraria/RemoteClient.cs
+--- a/original/Terraria/RemoteClient.cs
++++ b/candidate/Terraria/RemoteClient.cs
+@@ -289,6 +289,11 @@
+ 		TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosed(this, oldSocket);
+ 	}
+ 
++	private SocketSendCallback terrariaRuntimeServerWriteCallback;
++
++	internal SocketSendCallback TerrariaRuntimeGetServerWriteCallback() =>
++		terrariaRuntimeServerWriteCallback ??= ServerWriteCallBack;
++
+ 	public void ServerWriteCallBack(object state)
+ 	{
+ 		NetMessage.buffer[Id].spamCount--;
+diff --git a/candidate/TerrariaRuntime/ServerSendHooks.cs b/candidate/TerrariaRuntime/ServerSendHooks.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ServerSendHooks.cs
+@@ -0,0 +1,207 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++
++using System;
++using System.IO;
++using Terraria.Net.Sockets;
++
++namespace TerrariaRuntime
++{
++    /// <summary>A socket may synchronously copy a borrowed serialized packet; it must not retain the span.</summary>
++    public interface IBorrowedPacketSocket
++    {
++        void SendBorrowed(ReadOnlySpan<byte> packet, global::Terraria.Net.Sockets.SocketSendCallback callback, object state);
++    }
++
++    public class PacketWriter : BinaryWriter
++    {
++        public PacketWriter(Stream output) : base(output) { }
++    }
++
++    public static partial class Hooks
++    {
++        public static partial class NetMessage
++        {
++            public class SendBytesEventArgs : EventArgs
++            {
++                public HookResult? Result { get; set; }
++
++                public Terraria.Net.Sockets.ISocket Socket { get; set; }
++                public int RemoteClient { get; set; }
++                public byte[] Data { get; set; }
++                public int Offset { get; set; }
++                public int Size { get; set; }
++                public global::Terraria.Net.Sockets.SocketSendCallback Callback { get; set; }
++                public object State { get; set; }
++            }
++            public static event EventHandler<SendBytesEventArgs> SendBytes;
++
++            // Stack-local context for synchronous policies/observers. The byte buffer is
++            // borrowed from the native sender and must not be retained after the call.
++            public struct SendBytesContext
++            {
++                public SendBytesContext(Terraria.Net.Sockets.ISocket socket, byte[] data, int offset, int size,
++                    global::Terraria.Net.Sockets.SocketSendCallback callback, object state, int remoteClient)
++                {
++                    Socket = socket;
++                    Data = data;
++                    Offset = offset;
++                    Size = size;
++                    Callback = callback;
++                    State = state;
++                    RemoteClient = remoteClient;
++                    Cancelled = false;
++                }
++
++                public Terraria.Net.Sockets.ISocket Socket { get; }
++                public int RemoteClient { get; }
++                public byte[] Data { get; }
++                public int Offset { get; }
++                public int Size { get; }
++                public global::Terraria.Net.Sockets.SocketSendCallback Callback { get; }
++                public object State { get; }
++                public bool Cancelled { get; private set; }
++                public void Cancel() => Cancelled = true;
++            }
++
++            public delegate void SendBytesFastHandler(ref SendBytesContext context);
++            public static event SendBytesFastHandler SendBytesFast;
++
++            public struct ReadOnlySendBytesContext
++            {
++                private readonly byte[] data;
++                private readonly int offset;
++                public ReadOnlySendBytesContext(Terraria.Net.Sockets.ISocket socket, byte[] data, int offset, int size,
++                    global::Terraria.Net.Sockets.SocketSendCallback callback, object state, int remoteClient)
++                {
++                    Socket = socket; this.data = data; this.offset = offset; Size = size;
++                    Callback = callback; State = state; RemoteClient = remoteClient; Cancelled = false;
++                }
++                public Terraria.Net.Sockets.ISocket Socket { get; }
++                public int RemoteClient { get; }
++                public int Size { get; }
++                public ReadOnlySpan<byte> Data => new ReadOnlySpan<byte>(data, offset, Size);
++                public global::Terraria.Net.Sockets.SocketSendCallback Callback { get; }
++                public object State { get; }
++                public bool Cancelled { get; private set; }
++                public void Cancel() => Cancelled = true;
++            }
++
++            public delegate void ReadOnlySendBytesHandler(ref ReadOnlySendBytesContext context);
++            public static event ReadOnlySendBytesHandler SendBytesReadOnly;
++
++            [ThreadStatic] private static byte[] borrowedPacket;
++            [ThreadStatic] private static int borrowedLength;
++
++            // The native stream is local to one SendData invocation. Borrow only until
++            // SendPacket returns; nested sends restore the previous scope. Custom writers
++            // with an inconsistent length or nonzero offset keep the original array path.
++            public static void SendSerializedPacket(System.IO.MemoryStream stream, int remoteClient)
++            {
++                if (!stream.TryGetBuffer(out var segment) || segment.Offset != 0 || segment.Count < 3 ||
++                    BitConverter.ToUInt16(segment.Array, 0) != segment.Count)
++                {
++                    Terraria.NetMessage.SendPacket(stream.ToArray(), remoteClient);
++                    return;
++                }
++                byte[] previous = borrowedPacket;
++                int previousLength = borrowedLength;
++                borrowedPacket = segment.Array;
++                borrowedLength = segment.Count;
++                try { Terraria.NetMessage.SendPacket(segment.Array, remoteClient); }
++                finally { borrowedPacket = previous; borrowedLength = previousLength; }
++            }
++
++            // The generated mutable SendPacket hook calls this only on its observed
++            // branch, before exposing data or the original-method delegate to handlers.
++            internal static byte[] EnsureOwnedPacketBeforeHook(byte[] data) =>
++                ReferenceEquals(data, borrowedPacket) && data != null ? new ReadOnlySpan<byte>(data, 0, borrowedLength).ToArray() : data;
++
++            public static void InvokeSendBytes(Terraria.Net.Sockets.ISocket socket, byte[] data, int offset, int size, global::Terraria.Net.Sockets.SocketSendCallback callback, object state, int remoteClient)
++            {
++                // Legacy hooks retain their original multicast and cancellation semantics.
++                // Do not allocate an EventArgs for every recipient when no legacy hook exists.
++                var legacy = SendBytes;
++                var fast = SendBytesFast;
++                var readOnly = SendBytesReadOnly;
++                bool borrowed = ReferenceEquals(data, borrowedPacket) && data != null;
++                var borrowedSocket = socket as IBorrowedPacketSocket;
++                if (borrowed && (legacy != null || fast != null || borrowedSocket == null))
++                {
++                    data = new ReadOnlySpan<byte>(data, offset, size).ToArray();
++                    offset = 0;
++                    borrowed = false;
++                }
++                if (legacy != null)
++                {
++                    var args = new SendBytesEventArgs()
++                    {
++                        Socket = socket,
++                        Data = data,
++                        Offset = offset,
++                        Size = size,
++                        Callback = callback,
++                        State = state,
++                        RemoteClient = remoteClient
++                    };
++                    legacy(null, args);
++                    if (args.Result == HookResult.Cancel) return;
++                }
++                if (fast != null)
++                {
++                    var context = new SendBytesContext(socket, data, offset, size, callback, state, remoteClient);
++                    fast(ref context);
++                    if (context.Cancelled) return;
++                }
++                if (readOnly != null)
++                {
++                    var context = new ReadOnlySendBytesContext(socket, data, offset, size, callback, state, remoteClient);
++                    readOnly(ref context);
++                    if (context.Cancelled) return;
++                }
++                if (borrowed)
++                {
++                    borrowedSocket.SendBorrowed(new ReadOnlySpan<byte>(data, offset, size), callback, state);
++                    return;
++                }
++                socket.AsyncSend(data, offset, size, callback, state);
++            }
++
++            public class CreatePacketWriterEventArgs : EventArgs
++            {
++                public PacketWriter PacketWriter { get; set; }
++            }
++            public static event EventHandler<CreatePacketWriterEventArgs> CreatePacketWriter;
++
++            public static PacketWriter InvokeCreatePacketWriter(MemoryStream output)
++            {
++                // SendData invokes this once per serialized packet. Most dedicated
++                // servers have no writer replacement hooks; do not allocate an
++                // unused event argument. Keep a multicast snapshot for compatibility.
++                var subscribers = CreatePacketWriter;
++                if (subscribers == null)
++                    return new PacketWriter(output);
++
++                var args = new CreatePacketWriterEventArgs();
++                subscribers(null, args);
++                return args.PacketWriter ?? new PacketWriter(output);
++            }
++        }
++    }
++}

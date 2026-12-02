@@ -1,0 +1,23 @@
+diff --git a/base080/Terraria/NetMessage.cs b/candidate/Terraria/NetMessage.cs
+--- a/base080/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -2724,9 +2724,16 @@
+ 			}
+ 			if (num2 != buffer[bufferIndex].totalData)
+ 			{
+-				for (int i = 0; i < num2; i++)
+-				{
+-					buffer[bufferIndex].readBuffer[i] = buffer[bufferIndex].readBuffer[i + num];
++				// Source and destination intentionally overlap. Keep tiny tails
++				// on the scalar path; bulk-copy longer tails without per-byte lookups.
++				if (num2 > 0)
++				{
++					byte[] remaining = buffer[bufferIndex].readBuffer;
++					if (num2 >= 8)
++						Buffer.BlockCopy(remaining, num, remaining, 0, num2);
++					else
++						for (int i = 0; i < num2; i++)
++							remaining[i] = remaining[i + num];
+ 				}
+ 				buffer[bufferIndex].totalData = num2;
+ 			}

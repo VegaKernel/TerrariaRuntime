@@ -1,0 +1,173 @@
+diff --git a/before/Terraria/WorldGen.cs b/after/Terraria/WorldGen.cs
+index 16f850d..b4cfdcf 100644
+--- a/before/Terraria/WorldGen.cs
++++ b/after/Terraria/WorldGen.cs
+@@ -9490,4 +9490,17 @@ public class WorldGen
+ 
+ 	public static void nextCount(int x, int y, bool jungle = false, bool lavaOk = false)
++	{
++		var subscribers = global::HookEvents.Terraria.WorldGen.GetnextCountSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_nextCount(x, y, jungle, lavaOk);
++			return;
++		}
++		var args = global::HookEvents.Terraria.WorldGen.InvokenextCountWithSubscribers(null, terraria_runtime_hook_nextCount, x, y, jungle, lavaOk, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_nextCount(args.x, args.y, args.jungle, args.lavaOk);
++	}
++
++	public static void terraria_runtime_hook_nextCount(int x, int y, bool jungle = false, bool lavaOk = false)
+ 	{
+ 		if (numTileCount >= maxTileCount)
+@@ -11006,4 +11019,13 @@ public class WorldGen
+ 
+ 	public static bool GenerateWorld(GenerationProgress customProgressObject = null, WorldGenerator.Controller customController = null)
++	{
++		var subscribers = global::HookEvents.Terraria.WorldGen.GetGenerateWorldSubscriberSnapshot();
++		if (subscribers == null)
++			return terraria_runtime_hook_GenerateWorld(customProgressObject, customController);
++		var args = global::HookEvents.Terraria.WorldGen.InvokeGenerateWorldWithSubscribers(null, terraria_runtime_hook_GenerateWorld, customProgressObject, customController, subscribers);
++		return args.ContinueExecution ? terraria_runtime_hook_GenerateWorld(args.customProgressObject, args.customController) : args.HookReturnValue;
++	}
++
++	public static bool terraria_runtime_hook_GenerateWorld(GenerationProgress customProgressObject = null, WorldGenerator.Controller customController = null)
+ 	{
+ 		generatingWorld = true;
+@@ -31827,4 +31849,17 @@ public class WorldGen
+ 
+ 	public static void StartHardmode(bool force = false)
++	{
++		var subscribers = global::HookEvents.Terraria.WorldGen.GetStartHardmodeSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_StartHardmode(force);
++			return;
++		}
++		var args = global::HookEvents.Terraria.WorldGen.InvokeStartHardmodeWithSubscribers(null, terraria_runtime_hook_StartHardmode, force, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_StartHardmode(args.force);
++	}
++
++	public static void terraria_runtime_hook_StartHardmode(bool force = false)
+ 	{
+ 		if (Main.netMode == 1 || (Main.hardMode && !force))
+diff --git a/after/TerrariaRuntime/HookEvents.WorldGen.Generation.cs b/after/TerrariaRuntime/HookEvents.WorldGen.Generation.cs
+new file mode 100644
+index 0000000..598fd1c
+--- /dev/null
++++ b/after/TerrariaRuntime/HookEvents.WorldGen.Generation.cs
+@@ -0,0 +1,113 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++using global::Terraria.WorldBuilding;
++
++namespace HookEvents.Terraria;
++
++/// <summary>Source-built counterparts of the existing generated WorldGen hooks.</summary>
++public static partial class WorldGen
++{
++    public class GenerateWorldEventArgs
++    {
++        public delegate bool OriginalMethodDelegate(GenerationProgress customProgressObject, WorldGenerator.Controller customController);
++        public bool HookReturnValue;
++        public GenerationProgress customProgressObject;
++        public WorldGenerator.Controller customController;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<GenerateWorldEventArgs> GenerateWorld;
++    internal static EventHandler<GenerateWorldEventArgs> GetGenerateWorldSubscriberSnapshot() => GenerateWorld;
++
++    public static GenerateWorldEventArgs InvokeGenerateWorld(object instanceAsSender, GenerateWorldEventArgs.OriginalMethodDelegate originalMethod, GenerationProgress customProgressObject, WorldGenerator.Controller customController) =>
++        InvokeGenerateWorldWithSubscribers(instanceAsSender, originalMethod, customProgressObject, customController, GenerateWorld);
++
++    internal static GenerateWorldEventArgs InvokeGenerateWorldWithSubscribers(
++        object instanceAsSender, GenerateWorldEventArgs.OriginalMethodDelegate originalMethod, GenerationProgress customProgressObject, WorldGenerator.Controller customController, EventHandler<GenerateWorldEventArgs> subscribers)
++    {
++        var args = new GenerateWorldEventArgs
++        {
++            OriginalMethod = originalMethod,
++            customProgressObject = customProgressObject,
++            customController = customController,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class nextCountEventArgs
++    {
++        public delegate void OriginalMethodDelegate(int x, int y, bool jungle, bool lavaOk);
++        public int x;
++        public int y;
++        public bool jungle;
++        public bool lavaOk;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<nextCountEventArgs> nextCount;
++    internal static EventHandler<nextCountEventArgs> GetnextCountSubscriberSnapshot() => nextCount;
++
++    public static nextCountEventArgs InvokenextCount(object instanceAsSender, nextCountEventArgs.OriginalMethodDelegate originalMethod, int x, int y, bool jungle, bool lavaOk) =>
++        InvokenextCountWithSubscribers(instanceAsSender, originalMethod, x, y, jungle, lavaOk, nextCount);
++
++    internal static nextCountEventArgs InvokenextCountWithSubscribers(
++        object instanceAsSender, nextCountEventArgs.OriginalMethodDelegate originalMethod, int x, int y, bool jungle, bool lavaOk, EventHandler<nextCountEventArgs> subscribers)
++    {
++        var args = new nextCountEventArgs
++        {
++            OriginalMethod = originalMethod,
++            x = x,
++            y = y,
++            jungle = jungle,
++            lavaOk = lavaOk,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class StartHardmodeEventArgs
++    {
++        public delegate void OriginalMethodDelegate(bool force);
++        public bool force;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<StartHardmodeEventArgs> StartHardmode;
++    internal static EventHandler<StartHardmodeEventArgs> GetStartHardmodeSubscriberSnapshot() => StartHardmode;
++
++    public static StartHardmodeEventArgs InvokeStartHardmode(object instanceAsSender, StartHardmodeEventArgs.OriginalMethodDelegate originalMethod, bool force) =>
++        InvokeStartHardmodeWithSubscribers(instanceAsSender, originalMethod, force, StartHardmode);
++
++    internal static StartHardmodeEventArgs InvokeStartHardmodeWithSubscribers(
++        object instanceAsSender, StartHardmodeEventArgs.OriginalMethodDelegate originalMethod, bool force, EventHandler<StartHardmodeEventArgs> subscribers)
++    {
++        var args = new StartHardmodeEventArgs
++        {
++            OriginalMethod = originalMethod,
++            force = force,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++}

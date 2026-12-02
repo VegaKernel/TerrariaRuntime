@@ -1,0 +1,146 @@
+diff --git a/base043/Terraria/Main.cs b/candidate/Terraria/Main.cs
+index a0e18dd..6b39b4b 100644
+--- a/base043/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -1253,7 +1253,34 @@ public class Main : Terraria.Server.Game
+ 
+ 	public static bool LogoT;
+ 
+-	public static string statusText = "";
++	// Initialize through the setter at the original field-initialization boundary.
++	private static string _runtimeStatusText = InitializeStatusText();
++
++	private static string InitializeStatusText()
++	{
++		statusText = "";
++		return _runtimeStatusText;
++	}
++
++	public static string statusText
++	{
++		get => _runtimeStatusText;
++		set
++		{
++			var subscribers = global::HookEvents.Terraria.Main.Getset_statusTextSubscriberSnapshot();
++			if (subscribers == null)
++			{
++				terraria_runtime_hook_set_statusText(value);
++				return;
++			}
++			var args = global::HookEvents.Terraria.Main.Invokeset_statusTextWithSubscribers(null, terraria_runtime_hook_set_statusText, value, subscribers);
++			if (args.ContinueExecution)
++				terraria_runtime_hook_set_statusText(args.value);
++		}
++	}
++
++	public static void terraria_runtime_hook_set_statusText(string value) =>
++		_runtimeStatusText = TerrariaRuntime.Hooks.Main.InvokeStatusTextChange(value);
+ 
+ 	public static string worldName = "";
+ 
+diff --git a/candidate/TerrariaRuntime/HookEvents.Main.Status.cs b/candidate/TerrariaRuntime/HookEvents.Main.Status.cs
+new file mode 100644
+index 0000000..f94b9ca
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.Main.Status.cs
+@@ -0,0 +1,47 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++
++namespace HookEvents.Terraria;
++
++public static partial class Main
++{
++    public class set_statusTextEventArgs
++    {
++        public delegate void OriginalMethodDelegate(string value);
++        public string value;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<set_statusTextEventArgs> set_statusText;
++
++    internal static EventHandler<set_statusTextEventArgs> Getset_statusTextSubscriberSnapshot() => set_statusText;
++
++    public static set_statusTextEventArgs Invokeset_statusText(object instanceAsSender, set_statusTextEventArgs.OriginalMethodDelegate originalMethod, string value) =>
++        Invokeset_statusTextWithSubscribers(instanceAsSender, originalMethod, value, set_statusText);
++
++    internal static set_statusTextEventArgs Invokeset_statusTextWithSubscribers(object sender,
++        set_statusTextEventArgs.OriginalMethodDelegate originalMethod, string value, EventHandler<set_statusTextEventArgs> subscriberSnapshot)
++    {
++        var args = new set_statusTextEventArgs { OriginalMethod = originalMethod, value = value };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++}
+diff --git a/candidate/TerrariaRuntime/StatusTextHooks.cs b/candidate/TerrariaRuntime/StatusTextHooks.cs
+new file mode 100644
+index 0000000..49c014e
+--- /dev/null
++++ b/candidate/TerrariaRuntime/StatusTextHooks.cs
+@@ -0,0 +1,47 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++
++namespace TerrariaRuntime;
++
++public static partial class Hooks
++{
++    public static partial class Main
++    {
++        public class StatusTextChangeArgs : EventArgs
++        {
++            public string Value { get; set; }
++
++            public StatusTextChangeArgs(string value) => Value = value;
++        }
++
++        public static event EventHandler<StatusTextChangeArgs> StatusTextChange;
++
++        public static string InvokeStatusTextChange(string value)
++        {
++            var subscribers = StatusTextChange;
++            if (subscribers == null)
++                return value;
++
++            var args = new StatusTextChangeArgs(value);
++            subscribers.Invoke(null, args);
++            return args.Value;
++        }
++    }
++}

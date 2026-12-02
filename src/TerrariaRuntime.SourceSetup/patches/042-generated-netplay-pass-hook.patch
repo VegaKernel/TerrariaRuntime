@@ -1,0 +1,78 @@
+diff --git a/base042/Terraria/Netplay.cs b/candidate/Terraria/Netplay.cs
+index 306064e..376d8a7 100644
+--- a/base042/Terraria/Netplay.cs
++++ b/candidate/Terraria/Netplay.cs
+@@ -149,7 +149,20 @@ public class Netplay
+ 
+ 	public static event Action OnDisconnect;
+ 
+-	private static void UpdateServerInMainThread()
++	public static void UpdateServerInMainThread()
++	{
++		var subscribers = global::HookEvents.Terraria.Netplay.GetUpdateServerInMainThreadSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_UpdateServerInMainThread();
++			return;
++		}
++		var args = global::HookEvents.Terraria.Netplay.InvokeUpdateServerInMainThreadWithSubscribers(null, terraria_runtime_hook_UpdateServerInMainThread, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_UpdateServerInMainThread();
++	}
++
++	public static void terraria_runtime_hook_UpdateServerInMainThread()
+ 	{
+ 		if (TerrariaRuntime.Hooks.Netplay.TryInvokeServerPacketPass())
+ 			return;
+diff --git a/candidate/TerrariaRuntime/HookEvents.Netplay.cs b/candidate/TerrariaRuntime/HookEvents.Netplay.cs
+new file mode 100644
+index 0000000..cb12131
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.Netplay.cs
+@@ -0,0 +1,46 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++
++namespace HookEvents.Terraria;
++
++public static partial class Netplay
++{
++    public class UpdateServerInMainThreadEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<UpdateServerInMainThreadEventArgs> UpdateServerInMainThread;
++
++    internal static EventHandler<UpdateServerInMainThreadEventArgs> GetUpdateServerInMainThreadSubscriberSnapshot() => UpdateServerInMainThread;
++
++    public static UpdateServerInMainThreadEventArgs InvokeUpdateServerInMainThread(object instanceAsSender, UpdateServerInMainThreadEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeUpdateServerInMainThreadWithSubscribers(instanceAsSender, originalMethod, UpdateServerInMainThread);
++
++    internal static UpdateServerInMainThreadEventArgs InvokeUpdateServerInMainThreadWithSubscribers(object sender,
++        UpdateServerInMainThreadEventArgs.OriginalMethodDelegate originalMethod, EventHandler<UpdateServerInMainThreadEventArgs> subscriberSnapshot)
++    {
++        var args = new UpdateServerInMainThreadEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++}

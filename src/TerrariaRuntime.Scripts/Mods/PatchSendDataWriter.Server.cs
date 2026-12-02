@@ -141,8 +141,15 @@ namespace TerrariaRuntime
 
             public static PacketWriter InvokeCreatePacketWriter(MemoryStream output)
             {
+                // SendData invokes this once per serialized packet. Most dedicated
+                // servers have no writer replacement hooks; do not allocate an
+                // unused event argument. Keep a multicast snapshot for compatibility.
+                var subscribers = CreatePacketWriter;
+                if (subscribers == null)
+                    return new PacketWriter(output);
+
                 var args = new CreatePacketWriterEventArgs();
-                CreatePacketWriter?.Invoke(null, args);
+                subscribers(null, args);
                 return args.PacketWriter ?? new PacketWriter(output);
             }
         }

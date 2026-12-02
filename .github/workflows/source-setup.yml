@@ -1,0 +1,73 @@
+name: Experimental source setup
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/TerrariaRuntime.SourceSetup/**'
+      - 'src/TerrariaRuntime.Scripts/Shims/System.Windows.Forms/**'
+      - 'tests/SourceSetupSmoke.ps1'
+      - 'tests/SourceSetupSoaSmoke.ps1'
+      - 'tests/SourceSoaNativeDiagnostic.py'
+      - 'tests/SourceSoaNativeProbe/**'
+      - 'tests/SourceNativeGameplayProbe/**'
+      - 'tests/SourceHostHookProbe/**'
+      - 'tests/SourceTileRleProbe/**'
+      - 'tests/SourceNativeProviderProbe/**'
+      - 'tests/SourceFrameCompactionProbe/**'
+      - 'tests/SourceItemSnapshotSmoke/**'
+      - 'tests/SourceSetupSchedulingProbe/**'
+      - 'tests/SourceOnGameplaySmoke/**'
+      - 'tests/SourceSetupWorldHookProbe/**'
+      - 'tests/SourceSetupWorldHookSmoke.py'
+      - 'tests/SourceSetupLiveSmoke.py'
+      - 'tests/WorldSaveBufferSmoke/**'
+      - '.github/workflows/source-setup.yml'
+  pull_request:
+    paths:
+      - 'src/TerrariaRuntime.SourceSetup/**'
+      - 'src/TerrariaRuntime.Scripts/Shims/System.Windows.Forms/**'
+      - 'tests/SourceSetupSmoke.ps1'
+      - 'tests/SourceSetupSoaSmoke.ps1'
+      - 'tests/SourceSoaNativeDiagnostic.py'
+      - 'tests/SourceSoaNativeProbe/**'
+      - 'tests/SourceNativeGameplayProbe/**'
+      - 'tests/SourceHostHookProbe/**'
+      - 'tests/SourceTileRleProbe/**'
+      - 'tests/SourceNativeProviderProbe/**'
+      - 'tests/SourceFrameCompactionProbe/**'
+      - 'tests/SourceItemSnapshotSmoke/**'
+      - 'tests/SourceSetupSchedulingProbe/**'
+      - 'tests/SourceOnGameplaySmoke/**'
+      - 'tests/SourceSetupWorldHookProbe/**'
+      - 'tests/SourceSetupWorldHookSmoke.py'
+      - 'tests/SourceSetupLiveSmoke.py'
+      - 'tests/WorldSaveBufferSmoke/**'
+      - '.github/workflows/source-setup.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  server-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.100
+      - name: Download pinned dedicated server
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'terraria-server-1461.zip'
+          Invoke-WebRequest 'https://terraria.org/api/download/pc-dedicated-server/terraria-server-1461.zip' -OutFile $archive
+          Expand-Archive $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'terraria-source-input')
+      - name: Decompile, apply source hooks, compile and verify net48 and net11
+        shell: pwsh
+        run: |
+          ./tests/SourceSetupSmoke.ps1 -OfficialServer (Join-Path $env:RUNNER_TEMP 'terraria-source-input/1461/Linux/TerrariaServer.exe') -Net11Candidate -LiveGeneration -SoaCandidate
+          # Never upload generated sources, references, raw candidate binaries or diffs.

@@ -1,0 +1,33 @@
+diff --git a/base080/Terraria/RemoteClient.cs b/candidate/Terraria/RemoteClient.cs
+--- a/base080/Terraria/RemoteClient.cs
++++ b/candidate/Terraria/RemoteClient.cs
+@@ -313,7 +313,7 @@
+ 			}
+ 			try
+ 			{
+-				if (Socket.IsDataAvailable() && !ReadBufferFull)
++				if (TerrariaRuntime.Hooks.Netplay.CanStartServerReceive(Socket) && !ReadBufferFull)
+ 				{
+ 					_isReading = true;
+ 					Socket.AsyncReceive(ReadBuffer, 0, ReadBuffer.Length, ServerReadCallBack);
+diff --git a/candidate/TerrariaRuntime/ReceiveReadinessHook.cs b/candidate/TerrariaRuntime/ReceiveReadinessHook.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ReceiveReadinessHook.cs
+@@ -0,0 +1,16 @@
++using System;
++using Terraria.Net.Sockets;
++
++namespace TerrariaRuntime;
++
++public static partial class Hooks
++{
++    public static partial class Netplay
++    {
++        // The native pending-read and buffer guards remain in RemoteClient.
++        public static Func<ISocket, bool> ServerCanStartReceive { get; set; }
++
++        internal static bool CanStartServerReceive(ISocket socket) =>
++            ServerCanStartReceive?.Invoke(socket) ?? socket.IsDataAvailable();
++    }
++}

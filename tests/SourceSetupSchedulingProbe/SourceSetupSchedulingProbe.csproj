@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <Target Name="RequireLocalCandidate" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(SourceCandidateDirectory)/TerrariaServer.dll')" Text="Set SourceCandidateDirectory to a locally built source-first net11 candidate." />
+  </Target>
+  <ItemGroup>
+    <Reference Include="$(SourceCandidateDirectory)/*.dll">
+      <Private>true</Private>
+    </Reference>
+    <None Include="$(SourceCandidateDirectory)/runtimes/**/*" Link="runtimes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

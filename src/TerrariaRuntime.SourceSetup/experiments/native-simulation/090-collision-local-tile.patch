@@ -1,0 +1,70 @@
+diff --git a/before/Terraria/Collision.cs b/after/Terraria/Collision.cs
+index 1ce04e3..083de2e 100644
+--- a/before/Terraria/Collision.cs
++++ b/after/Terraria/Collision.cs
+@@ -2358,5 +2358,5 @@ public class Collision
+ 				vector4.Y = j * 16;
+ 				int num7 = 16;
+-				if (Main.tile[i, j].halfBrick())
++				if (tile.halfBrick())
+ 				{
+ 					vector4.Y += 8f;
+@@ -2369,23 +2369,24 @@ public class Collision
+ 				bool flag2 = false;
+ 				bool flag3 = false;
+-				if (Main.tile[i, j].slope() > 2)
++				byte slope = tile.slope();
++				if (slope > 2)
+ 				{
+-					if (Main.tile[i, j].slope() == 3 && vector3.Y + Math.Abs(Velocity.X) >= vector4.Y && vector3.X >= vector4.X)
++					if (slope == 3 && vector3.Y + Math.Abs(Velocity.X) >= vector4.Y && vector3.X >= vector4.X)
+ 					{
+ 						flag3 = true;
+ 					}
+-					if (Main.tile[i, j].slope() == 4 && vector3.Y + Math.Abs(Velocity.X) >= vector4.Y && vector3.X + (float)Width <= vector4.X + 16f)
++					if (slope == 4 && vector3.Y + Math.Abs(Velocity.X) >= vector4.Y && vector3.X + (float)Width <= vector4.X + 16f)
+ 					{
+ 						flag3 = true;
+ 					}
+ 				}
+-				else if (Main.tile[i, j].slope() > 0)
++				else if (slope > 0)
+ 				{
+ 					flag2 = true;
+-					if (Main.tile[i, j].slope() == 1 && vector3.Y + (float)Height - Math.Abs(Velocity.X) <= vector4.Y + (float)num7 && vector3.X >= vector4.X)
++					if (slope == 1 && vector3.Y + (float)Height - Math.Abs(Velocity.X) <= vector4.Y + (float)num7 && vector3.X >= vector4.X)
+ 					{
+ 						flag3 = true;
+ 					}
+-					if (Main.tile[i, j].slope() == 2 && vector3.Y + (float)Height - Math.Abs(Velocity.X) <= vector4.Y + (float)num7 && vector3.X + (float)Width <= vector4.X + 16f)
++					if (slope == 2 && vector3.Y + (float)Height - Math.Abs(Velocity.X) <= vector4.Y + (float)num7 && vector3.X + (float)Width <= vector4.X + 16f)
+ 					{
+ 						flag3 = true;
+@@ -2399,5 +2400,5 @@ public class Collision
+ 				{
+ 					down = true;
+-					if ((!(Main.tileSolidTop[Main.tile[i, j].type] && fallThrough) || !(Velocity.Y <= 1f || fall2)) && num6 > vector4.Y)
++					if ((!(Main.tileSolidTop[tile.type] && fallThrough) || !(Velocity.Y <= 1f || fall2)) && num6 > vector4.Y)
+ 					{
+ 						num3 = i;
+@@ -2414,5 +2415,5 @@ public class Collision
+ 					}
+ 				}
+-				else if (vector3.X + (float)Width <= vector4.X && !Main.tileSolidTop[Main.tile[i, j].type])
++				else if (vector3.X + (float)Width <= vector4.X && !Main.tileSolidTop[tile.type])
+ 				{
+ 					if (i >= 1 && Main.tile[i - 1, j] == null)
+@@ -2434,5 +2435,5 @@ public class Collision
+ 					}
+ 				}
+-				else if (vector3.X >= vector4.X + 16f && !Main.tileSolidTop[Main.tile[i, j].type])
++				else if (vector3.X >= vector4.X + 16f && !Main.tileSolidTop[tile.type])
+ 				{
+ 					if (Main.tile[i + 1, j] == null)
+@@ -2454,5 +2455,5 @@ public class Collision
+ 					}
+ 				}
+-				else if (vector3.Y >= vector4.Y + (float)num7 && !Main.tileSolidTop[Main.tile[i, j].type])
++				else if (vector3.Y >= vector4.Y + (float)num7 && !Main.tileSolidTop[tile.type])
+ 				{
+ 					up = true;

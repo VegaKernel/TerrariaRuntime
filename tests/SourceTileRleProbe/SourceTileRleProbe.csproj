@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="TerrariaServer">
+      <HintPath>$(RuntimeAssemblyPath)</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!-- This file is injected into a disposable server by measure.py. -->
+    <Compile Remove="WorldTileRleMeasurement.cs" />
+  </ItemGroup>
+  <Target Name="CheckLocalCandidate" BeforeTargets="ResolveReferences" Condition="!Exists('$(RuntimeAssemblyPath)')">
+    <Error Text="Provide -p:RuntimeAssemblyPath=&lt;local source candidate TerrariaServer.dll&gt;." />
+  </Target>
+</Project>

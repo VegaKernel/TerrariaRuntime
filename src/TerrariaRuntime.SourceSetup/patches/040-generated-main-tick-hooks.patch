@@ -1,0 +1,121 @@
+diff --git a/base040/Terraria/Main.cs b/candidate/Terraria/Main.cs
+index 8ca9cbc..8001838 100644
+--- a/base040/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -16988,6 +16988,19 @@ public class Main : Terraria.Server.Game
+ 	}
+ 
+ 	protected override void Update(GameTime gameTime)
++	{
++		var subscribers = global::HookEvents.Terraria.Main.GetUpdateSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_Update(gameTime);
++			return;
++		}
++		var args = global::HookEvents.Terraria.Main.InvokeUpdateWithSubscribers(this, terraria_runtime_hook_Update, gameTime, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_Update(args.gameTime);
++	}
++
++	public void terraria_runtime_hook_Update(GameTime gameTime)
+ 	{
+ 		if (!IsEnginePreloaded)
+ 		{
+@@ -19955,7 +19968,20 @@ public class Main : Terraria.Server.Game
+ 		}
+ 	}
+ 
+-	private static void DoUpdate_AutoSave()
++	public static void DoUpdate_AutoSave()
++	{
++		var subscribers = global::HookEvents.Terraria.Main.GetDoUpdate_AutoSaveSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_DoUpdate_AutoSave();
++			return;
++		}
++		var args = global::HookEvents.Terraria.Main.InvokeDoUpdate_AutoSaveWithSubscribers(null, terraria_runtime_hook_DoUpdate_AutoSave, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_DoUpdate_AutoSave();
++	}
++
++	public static void terraria_runtime_hook_DoUpdate_AutoSave()
+ 	{
+ 		if (!gameMenu && netMode == 1)
+ 		{
+diff --git a/candidate/TerrariaRuntime/HookEvents.Main.Tick.cs b/candidate/TerrariaRuntime/HookEvents.Main.Tick.cs
+new file mode 100644
+index 0000000..ebd26d4
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.Main.Tick.cs
+@@ -0,0 +1,69 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++
++namespace HookEvents.Terraria;
++
++public static partial class Main
++{
++    public class UpdateEventArgs
++    {
++        public delegate void OriginalMethodDelegate(global::Microsoft.Xna.Framework.GameTime gameTime);
++        public global::Microsoft.Xna.Framework.GameTime gameTime;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event HookEvents.HookDelegate<global::Terraria.Main, UpdateEventArgs> Update;
++
++    internal static HookEvents.HookDelegate<global::Terraria.Main, UpdateEventArgs> GetUpdateSubscriberSnapshot() => Update;
++
++    public static UpdateEventArgs InvokeUpdate(global::Terraria.Main instanceAsSender, UpdateEventArgs.OriginalMethodDelegate originalMethod, global::Microsoft.Xna.Framework.GameTime gameTime) =>
++        InvokeUpdateWithSubscribers(instanceAsSender, originalMethod, gameTime, Update);
++
++    internal static UpdateEventArgs InvokeUpdateWithSubscribers(global::Terraria.Main sender,
++        UpdateEventArgs.OriginalMethodDelegate originalMethod, global::Microsoft.Xna.Framework.GameTime gameTime, HookEvents.HookDelegate<global::Terraria.Main, UpdateEventArgs> subscriberSnapshot)
++    {
++        var args = new UpdateEventArgs { OriginalMethod = originalMethod, gameTime = gameTime };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++
++    public class DoUpdate_AutoSaveEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<DoUpdate_AutoSaveEventArgs> DoUpdate_AutoSave;
++
++    internal static EventHandler<DoUpdate_AutoSaveEventArgs> GetDoUpdate_AutoSaveSubscriberSnapshot() => DoUpdate_AutoSave;
++
++    public static DoUpdate_AutoSaveEventArgs InvokeDoUpdate_AutoSave(object instanceAsSender, DoUpdate_AutoSaveEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeDoUpdate_AutoSaveWithSubscribers(instanceAsSender, originalMethod, DoUpdate_AutoSave);
++
++    internal static DoUpdate_AutoSaveEventArgs InvokeDoUpdate_AutoSaveWithSubscribers(object sender,
++        DoUpdate_AutoSaveEventArgs.OriginalMethodDelegate originalMethod, EventHandler<DoUpdate_AutoSaveEventArgs> subscriberSnapshot)
++    {
++        var args = new DoUpdate_AutoSaveEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++}

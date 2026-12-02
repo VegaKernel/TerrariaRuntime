@@ -1,0 +1,140 @@
+diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuffer.cs
+--- a/original/Terraria/MessageBuffer.cs
++++ b/candidate/Terraria/MessageBuffer.cs
+@@ -137,7 +137,7 @@
+ 		int num = 0;
+ 		num = start + 1;
+ 		b = (byte)(messageType = readBuffer[start]);
+-		if (b >= MessageID.Count)
++		if (!TerrariaRuntime.Hooks.MessageBuffer.InvokeGetData(this, ref b, ref num, ref start, ref length, ref messageType, MessageID.Count))
+ 		{
+ 			return;
+ 		}
+diff --git a/original/Terraria/NetMessage.cs b/candidate/Terraria/NetMessage.cs
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -2003,6 +2003,8 @@
+ 
+ 	public static void CompressTileBlock(int xStart, int yStart, short width, short height, Stream stream)
+ 	{
++		if (TerrariaRuntime.Hooks.NetMessage.TryWriteServerTileBlock(xStart, yStart, width, height, stream))
++			return;
+ 		using DeflateStream output = new DeflateStream(stream, CompressionMode.Compress, leaveOpen: true);
+ 		BinaryWriter binaryWriter = new BinaryWriter(output);
+ 		binaryWriter.Write(xStart);
+@@ -2597,6 +2599,7 @@
+ 
+ 	public static void CheckBytes(int bufferIndex = 256)
+ 	{
++		int frameBudget = TerrariaRuntime.Hooks.NetMessage.GetServerFrameBudget(bufferIndex);
+ 		if (Main.dedServ)
+ 		{
+ 			RemoteClient remoteClient = Netplay.Clients[bufferIndex];
+@@ -2659,6 +2662,8 @@
+ 						buffer[bufferIndex].reader.BaseStream.Position = position + num3;
+ 						num2 -= num3;
+ 						num += num3;
++						if (frameBudget > 0 && TerrariaRuntime.Hooks.NetMessage.StopAfterServerFrame(buffer[bufferIndex], num, num2, ref frameBudget))
++							break;
+ 						continue;
+ 					}
+ 					break;
+diff --git a/candidate/TerrariaRuntime/ServerReceiveHooks.cs b/candidate/TerrariaRuntime/ServerReceiveHooks.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ServerReceiveHooks.cs
+@@ -0,0 +1,94 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++
++using System;
++using System.IO;
++
++namespace TerrariaRuntime
++{
++    public static partial class Hooks
++    {
++        public static partial class NetMessage
++        {
++            public delegate bool ServerTileBlockWriter(int x, int y, short width, short height, Stream destination);
++            public static Func<int, int> ServerFrameBudget { get; set; }
++            public static ServerTileBlockWriter WriteServerTileBlock { get; set; }
++
++            public static int GetServerFrameBudget(int slot) => global::Terraria.Main.dedServ ? ServerFrameBudget?.Invoke(slot) ?? 0 : 0;
++
++            public static bool StopAfterServerFrame(global::Terraria.MessageBuffer buffer, int offset, int remaining, ref int budget)
++            {
++                if (budget <= 0 || --budget != 0 || remaining < 2)
++                    return false;
++                int nextLength = buffer.readBuffer[offset] | buffer.readBuffer[offset + 1] << 8;
++                if (nextLength > remaining)
++                    return false;
++                buffer.checkBytes = true;
++                return true;
++            }
++
++            public static bool TryWriteServerTileBlock(int x, int y, short width, short height, Stream destination) =>
++                global::Terraria.Main.dedServ && WriteServerTileBlock?.Invoke(x, y, width, height, destination) == true;
++        }
++        public static partial class MessageBuffer
++        {
++            public class GetDataEventArgs : EventArgs
++            {
++                public HookResult? Result { get; set; }
++
++                public Terraria.MessageBuffer Instance { get; set; }
++                public byte PacketId { get; set; }
++                public int ReadOffset { get; set; }
++                public int Start { get; set; }
++                public int Length { get; set; }
++                public int MessageType { get; set; }
++                public int MaxPackets { get; set; }
++            }
++            public static event EventHandler<GetDataEventArgs> GetData;
++
++            public static bool InvokeGetData(global::Terraria.MessageBuffer instance, ref byte packetId, ref int readOffset, ref int start, ref int length, ref int messageType, int maxPackets)
++            {
++                var subscribers = GetData;
++                if (subscribers is null)
++                    return packetId < maxPackets;
++                var args = new GetDataEventArgs()
++                {
++                    Instance = instance,
++                    PacketId = packetId,
++                    ReadOffset = readOffset,
++                    Start = start,
++                    Length = length,
++                    MessageType = messageType,
++                    MaxPackets = maxPackets,
++                };
++
++                subscribers(null, args);
++
++                packetId = args.PacketId;
++                readOffset = args.ReadOffset;
++                start = args.Start;
++                length = args.Length;
++                messageType = args.MessageType;
++                maxPackets = args.MaxPackets;
++
++                return args.Result != HookResult.Cancel && packetId < maxPackets;
++            }
++        }
++    }
++}

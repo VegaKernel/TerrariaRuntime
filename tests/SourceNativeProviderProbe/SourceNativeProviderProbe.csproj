@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="TerrariaServer">
+      <HintPath>$(CandidateAssembly)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="RequireCandidate" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(CandidateAssembly)')" Text="Supply a local source-built candidate with patch 070 applied." />
+  </Target>
+</Project>

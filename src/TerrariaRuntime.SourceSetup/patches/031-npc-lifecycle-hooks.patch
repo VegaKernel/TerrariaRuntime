@@ -1,0 +1,183 @@
+diff --git a/base031/Terraria/NPC.cs b/candidate/Terraria/NPC.cs
+index d6aa6ee..179b14f 100644
+--- a/base031/Terraria/NPC.cs
++++ b/candidate/Terraria/NPC.cs
+@@ -78937,6 +78937,7 @@ public class NPC : Entity
+ 		{
+ 			NPCLoot();
+ 		}
++		TerrariaRuntime.Hooks.NPC.InvokeKilled(this);
+ 		active = false;
+ 		if (Main.getGoodWorld && Main.netMode != 1 && type == 631)
+ 		{
+@@ -81500,7 +81501,7 @@ public class NPC : Entity
+ 		if (availableNPCSlot >= 0)
+ 		{
+ 			spawnSlotProtected[availableNPCSlot] = 2;
+-			NPC nPC = NewNPCInstanceInSlot(availableNPCSlot, 0);
++			NPC nPC = TerrariaRuntime.Hooks.NPC.InvokeCreate(availableNPCSlot, 0, source, X, Y, Type, Start, ai0, ai1, ai2, ai3, Target);
+ 			nPC.SetDefaults(Type);
+ 			GiveTownUniqueDataToNPCsThatNeedIt(Type, availableNPCSlot);
+ 			nPC.Bottom = new Vector2(X, Y);
+@@ -81515,6 +81516,8 @@ public class NPC : Entity
+ 			nPC.ai[2] = ai2;
+ 			nPC.ai[3] = ai3;
+ 			nPC.target = Target;
++			if (!TerrariaRuntime.Hooks.NPC.InvokeSpawn(ref availableNPCSlot))
++				return availableNPCSlot;
+ 			nPC.targetSetFrame = Main.EverLastingTicker;
+ 			if (Main.netMode == 2)
+ 			{
+@@ -81865,6 +81868,8 @@ public class NPC : Entity
+ 				UpdateHomeTileState(homeless: true, (int)(position.X + (float)(width / 2)) / 16, (int)(position.Y + (float)height) / 16);
+ 				break;
+ 			}
++			if (!TerrariaRuntime.Hooks.NPC.InvokeTransforming(this, ref newType, ref ai0, ref ai1, ref ai2, ref ai3, ref withReposition))
++				return;
+ 			if (Main.netMode == 2)
+ 			{
+ 				NetMessage.SendData(23, -1, -1, null, whoAmI);
+diff --git a/candidate/TerrariaRuntime/Hooks.NPC.Lifecycle.cs b/candidate/TerrariaRuntime/Hooks.NPC.Lifecycle.cs
+new file mode 100644
+index 0000000..3e97ebb
+--- /dev/null
++++ b/candidate/TerrariaRuntime/Hooks.NPC.Lifecycle.cs
+@@ -0,0 +1,138 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++using IEntitySource = global::Terraria.DataStructures.IEntitySource;
++using NativeNpc = global::Terraria.NPC;
++
++namespace TerrariaRuntime;
++
++public static partial class Hooks
++{
++    public static partial class NPC
++    {
++        public class CreateEventArgs : EventArgs
++        {
++            public NativeNpc Npc { get; set; }
++            public IEntitySource Source { get; set; }
++            public int X { get; set; }
++            public int Y { get; set; }
++            public int Type { get; set; }
++            public int Start { get; set; }
++            public float Ai0 { get; set; }
++            public float Ai1 { get; set; }
++            public float Ai2 { get; set; }
++            public float Ai3 { get; set; }
++            public int Target { get; set; }
++            public int Slot { get; set; }
++            public byte Generation { get; set; }
++        }
++
++        public static event EventHandler<CreateEventArgs> Create;
++
++        public static NativeNpc InvokeCreate(int Slot, byte Generation, IEntitySource source, int X, int Y, int Type,
++            int Start, float ai0, float ai1, float ai2, float ai3, int Target)
++        {
++            var subscribers = Create;
++            if (subscribers == null)
++                return NativeNpc.NewNPCInstanceInSlot(Slot, Generation);
++
++            var args = new CreateEventArgs
++            {
++                Slot = Slot, Generation = Generation, Source = source, X = X, Y = Y, Type = Type, Start = Start,
++                Ai0 = ai0, Ai1 = ai1, Ai2 = ai2, Ai3 = ai3, Target = Target
++            };
++            subscribers(null, args);
++            return args.Npc ?? NativeNpc.NewNPCInstanceInSlot(args.Slot, args.Generation);
++        }
++
++        public class SpawnEventArgs : EventArgs
++        {
++            public HookResult? Result { get; set; }
++            public int Index { get; set; }
++        }
++
++        public static event EventHandler<SpawnEventArgs> Spawn;
++
++        // Legacy spawn observation happens after native allocation and initial
++        // fields, not before allocation. Use HookEvents.NewNPC to veto creation.
++        public static bool InvokeSpawn(ref int index)
++        {
++            var subscribers = Spawn;
++            if (subscribers == null) return true;
++
++            var args = new SpawnEventArgs { Index = index };
++            subscribers(null, args);
++            index = args.Index;
++            return args.Result != HookResult.Cancel;
++        }
++
++        public class KilledEventArgs : EventArgs
++        {
++            public NativeNpc Npc { get; set; }
++        }
++
++        public static event EventHandler<KilledEventArgs> Killed;
++
++        // This is the original non-cancellable observation before active=false.
++        public static void InvokeKilled(NativeNpc instance)
++        {
++            var subscribers = Killed;
++            if (subscribers != null)
++                subscribers(null, new KilledEventArgs { Npc = instance });
++        }
++
++        public class TransformingEventArgs : EventArgs
++        {
++            public HookResult? Result { get; set; }
++            public NativeNpc Npc { get; set; }
++            public int NewType { get; set; }
++            public float Ai0 { get; set; }
++            public float Ai1 { get; set; }
++            public float Ai2 { get; set; }
++            public float Ai3 { get; set; }
++            public bool WithReposition { get; set; }
++        }
++
++        public static event EventHandler<TransformingEventArgs> Transforming;
++
++        // Preserve the shipped callback boundary and by-ref contract. Native
++        // transformation already ran; this legacy hook can suppress only its
++        // remaining processing, not roll back the NPC's type or AI state.
++        public static bool InvokeTransforming(NativeNpc instance, ref int newType,
++            ref float ai0, ref float ai1, ref float ai2, ref float ai3, ref bool withReposition)
++        {
++            var subscribers = Transforming;
++            if (subscribers == null) return true;
++
++            var args = new TransformingEventArgs
++            {
++                Npc = instance, NewType = newType, Ai0 = ai0, Ai1 = ai1, Ai2 = ai2, Ai3 = ai3,
++                WithReposition = withReposition
++            };
++            subscribers(null, args);
++            newType = args.NewType;
++            ai0 = args.Ai0;
++            ai1 = args.Ai1;
++            ai2 = args.Ai2;
++            ai3 = args.Ai3;
++            withReposition = args.WithReposition;
++            return args.Result != HookResult.Cancel;
++        }
++    }
++}

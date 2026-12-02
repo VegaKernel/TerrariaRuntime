@@ -1,0 +1,61 @@
+diff --git a/original/Terraria.IO/WorldFile.cs b/candidate/Terraria.IO/WorldFile.cs
+--- a/original/Terraria.IO/WorldFile.cs
++++ b/candidate/Terraria.IO/WorldFile.cs
+@@ -868,6 +868,7 @@
+ 		}
+ 		catch (Exception exception)
+ 		{
++			TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldSaveFailure(exception);
+ 			FancyErrorPrinter.ShowFileSavingFailError(exception, Main.WorldPath);
+ 			throw;
+ 		}
+@@ -943,7 +944,7 @@
+ 		{
+ 			array2 = FileUtilities.ReadAllBytes(Main.worldPathName, useCloudSaving);
+ 		}
+-		FileUtilities.Write(Main.worldPathName, array, num, useCloudSaving);
++		bool saved = FileUtilities.Write(Main.worldPathName, array, num, useCloudSaving);
+ 		array = FileUtilities.ReadAllBytes(Main.worldPathName, useCloudSaving);
+ 		string text = null;
+ 		using (MemoryStream input = new MemoryStream(array, 0, num, writable: false))
+@@ -961,12 +962,14 @@
+ 			else
+ 			{
+ 				text = Main.worldPathName;
++				saved = false;
+ 			}
+ 		}
+ 		if (text != null && array2 != null)
+ 		{
+-			FileUtilities.WriteAllBytes(text, array2, useCloudSaving);
+-		}
++			saved = FileUtilities.WriteAllBytes(text, array2, useCloudSaving) && saved;
++		}
++		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldSaveCompleted(saved, null);
+ 	}
+ 
+ 	private static void DoRollingBackups(string backupWorldWritePath)
+diff --git a/candidate/TerrariaRuntime/WorldSaveHooks.cs b/candidate/TerrariaRuntime/WorldSaveHooks.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/WorldSaveHooks.cs
+@@ -0,0 +1,19 @@
++using System;
++
++namespace TerrariaRuntime
++{
++    public static partial class Hooks
++    {
++        public static partial class Main
++        {
++            public static event Action<bool, Exception> DedicatedWorldSaveCompleted;
++
++            public static void NotifyDedicatedWorldSaveCompleted(bool success, Exception error)
++            {
++                if (global::Terraria.Main.dedServ)
++                    DedicatedWorldSaveCompleted?.Invoke(success, error);
++            }
++            public static void NotifyDedicatedWorldSaveFailure(Exception error) => NotifyDedicatedWorldSaveCompleted(false, error);
++        }
++    }
++}

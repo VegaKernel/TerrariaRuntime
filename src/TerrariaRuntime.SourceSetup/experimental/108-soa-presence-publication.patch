@@ -1,0 +1,26 @@
+--- a/original/Terraria/TileMap.cs
++++ b/candidate/Terraria/TileMap.cs
+@@ -125,12 +125,18 @@
+         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
+             throw new IndexOutOfRangeException();
+         int index = x * Height + y;
+-        // Native callers own exclusive initialization of this coordinate.
+         if (IsPresent(index))
+-            throw new InvalidOperationException("Tile initialization requires an absent slot.");
+-        Volatile.Write(ref published, 1);
+-        new Tile(this, index).ClearEverything();
+-        Interlocked.Or(ref presence[index >> 6], 1L << (index & 63));
++            return;
++        lock (writeLocks[index & (writeLocks.Length - 1)])
++        {
++            // Concurrent initialization of the same absent coordinate is
++            // idempotent. Never clear payload after another writer published.
++            if (IsPresent(index))
++                return;
++            Volatile.Write(ref published, 1);
++            new Tile(this, index).ClearEverything();
++            Interlocked.Or(ref presence[index >> 6], 1L << (index & 63));
++        }
+     }
+ 
+     // Explicit value reset for the few original unconditional/replacement

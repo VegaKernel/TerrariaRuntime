@@ -1,0 +1,60 @@
+diff --git a/candidate/TerrariaRuntime/Hooks.cs b/candidate/TerrariaRuntime/Hooks.cs
+new file mode 100644
+index 0000000..f48c109
+--- /dev/null
++++ b/candidate/TerrariaRuntime/Hooks.cs
+@@ -0,0 +1,26 @@
++using System;
++using System.Diagnostics;
++
++namespace TerrariaRuntime;
++
++public static partial class Hooks
++{
++    public static partial class Main
++    {
++        public static event Action DedicatedWorldReady;
++        public static event Action<TimeSpan> DedicatedTickCompleted;
++        public static event Action DedicatedWorldStopping;
++
++        public static void NotifyDedicatedWorldReady()
++        {
++            if (!global::Terraria.Netplay.Disconnect)
++                DedicatedWorldReady?.Invoke();
++        }
++
++        public static void NotifyDedicatedTickCompleted(Stopwatch stopwatch) =>
++            DedicatedTickCompleted?.Invoke(stopwatch.Elapsed);
++
++        public static void NotifyDedicatedWorldStopping() =>
++            DedicatedWorldStopping?.Invoke();
++    }
++}
+diff --git a/original/Terraria/Main.cs b/candidate/Terraria/Main.cs
+index c1fb8c4..f1b5922 100644
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -5947,6 +5947,7 @@ public class Main : Terraria.Server.Game
+ 		double num7 = 0.0;
+ 		Netplay.StartServer();
+ 		gameMenu = false;
++		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldReady();
+ 		while (!Netplay.Disconnect)
+ 		{
+ 			double totalMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
+@@ -5981,6 +5982,7 @@ public class Main : Terraria.Server.Game
+ 						}
+ 					}
+ 				}
++				TerrariaRuntime.Hooks.Main.NotifyDedicatedTickCompleted(stopwatch);
+ 				double num8 = stopwatch.Elapsed.TotalMilliseconds + num7;
+ 				if (num8 < num6)
+ 				{
+@@ -5998,6 +6000,7 @@ public class Main : Terraria.Server.Game
+ 			}
+ 			Thread.Sleep(0);
+ 		}
++		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldStopping();
+ 		if (Netplay.SaveOnServerExit)
+ 		{
+ 			Console.WriteLine(Language.GetTextValue("Net.ServerSavingOnExit"));

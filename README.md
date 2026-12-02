@@ -2,10 +2,11 @@
 
 A server-only TerrariaRuntime distribution for Terraria 1.4.6.1 and .NET 11.
 
-This repository patches the official PC dedicated-server assembly into
-`TerrariaRuntime.dll`, generates `TerrariaRuntime.Hooks.dll`, and creates one validation package
-named `TerrariaRuntime.nupkg`. Runtime assembly names are `TerrariaRuntime` and
-`TerrariaRuntime.Hooks` for low-level server integrations.
+The 2.x prerelease channel builds the official dedicated server from local
+decompilation and context-checked source patches. Its native SoA `TileMap`
+and direct C# hooks are contained in `TerrariaServer.dll`; the NuGet package
+ID remains `TerrariaRuntime`. The 1.x IL rewrite pipeline is retained as a
+historical build path, not used to publish 2.x releases.
 
 ## Scope
 
@@ -15,15 +16,23 @@ The fork intentionally supports one target: the PC dedicated server.
 - SDK: `11.0.100`, pinned by `global.json`
 - Terraria server: `1.4.6.1`
 - Package ID: `TerrariaRuntime`
-- Package version: `1.1.9`
-- Runtime hooks: `MonoMod.RuntimeDetour 25.4.0-prerelease.3`
+- Package version: `2.0.0-rc.1`
+- Runtime hooks: direct source hooks, no runtime IL detours required
 
-Client patching, graphics runtimes, mobile and tModLoader targets, and dynamic
-patch plugins were removed. The remaining XNA-shaped shims are small managed
-server compatibility and game-math types; no graphics runtime is built or
-shipped.
+Client patching, mobile and tModLoader targets remain out of scope. The
+source package retains the pinned server's managed vendor references, including
+FNA/ReLogic, and a managed Windows Forms compatibility shim. It does not
+provide a playable graphical client.
 
 ## Build and validate
+
+For the 2.x source runtime, use the pinned official Linux server input and
+[`assemble-vega-soa`](docs/SOURCE-SOA-NATIVE-MIGRATION.md), then run
+`tests/SourcePackageSmoke.ps1` to pack the candidate and execute it from a
+clean NuGet consumer. The tag workflow runs this gate on Linux before
+publishing. Neither generated source nor original game archives are uploaded.
+
+### Historical 1.x IL build
 
 The patcher downloads the pinned official Terraria dedicated-server archive
 when it is not already cached.
@@ -48,6 +57,13 @@ the built package. No long-lived NuGet API key is stored in the repository.
 
 See [the .NET 11 baseline](docs/NET11.md) for dependency and validation rules.
 See [the server integration boundaries](docs/SERVER-BOUNDARIES.md) for network overrides, world ownership and damage validation.
+See [the experimental source-first setup](docs/SOURCE-SETUP.md) for local
+server-only decompilation, source patch generation and compilation. This is
+not the production .NET 11 runtime build; the existing IL pipeline remains
+the deployment path.
+The [source Vega integration profile](docs/SOURCE-VEGA-INTEGRATION.md)
+builds Vega directly against the local source-built runtime without the
+legacy IL detours.
 
 ## Future hook work
 

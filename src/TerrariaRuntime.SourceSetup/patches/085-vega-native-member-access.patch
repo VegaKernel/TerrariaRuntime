@@ -1,0 +1,328 @@
+diff --git a/base080/Terraria/Chest.cs b/candidate/Terraria/Chest.cs
+--- a/base080/Terraria/Chest.cs
++++ b/candidate/Terraria/Chest.cs
+@@ -85,7 +85,7 @@
+ 
+ 	private bool _itemsGotSet;
+ 
+-	private static Dictionary<Point, Chest> _chestsByCoords = new Dictionary<Point, Chest>();
++	public static Dictionary<Point, Chest> _chestsByCoords = new Dictionary<Point, Chest>();
+ 
+ 	private static ParticlePool<RoomCheckParticle> _particlePool = new ParticlePool<RoomCheckParticle>(100, GetNewParticle);
+ 
+@@ -184,7 +184,7 @@
+ 		return false;
+ 	}
+ 
+-	private Chest(int index = 0, int x = 0, int y = 0, bool bank = false, int maxItems = 40)
++	public Chest(int index = 0, int x = 0, int y = 0, bool bank = false, int maxItems = 40)
+ 	{
+ 		this.maxItems = maxItems;
+ 		item = new Item[maxItems];
+diff --git a/base080/Terraria.DataStructures/TileEntityType.cs b/candidate/Terraria.DataStructures/TileEntityType.cs
+--- a/base080/Terraria.DataStructures/TileEntityType.cs
++++ b/candidate/Terraria.DataStructures/TileEntityType.cs
+@@ -2,7 +2,7 @@
+ 
+ public abstract class TileEntityType<T> : TileEntity where T : TileEntity, new()
+ {
+-	protected static byte EntityTypeID;
++	public static byte EntityTypeID;
+ 
+ 	public override void RegisterTileEntityID(int assignedID)
+ 	{
+diff --git a/base080/Terraria.GameContent.Tile_Entities/TEDisplayDoll.cs b/candidate/Terraria.GameContent.Tile_Entities/TEDisplayDoll.cs
+--- a/base080/Terraria.GameContent.Tile_Entities/TEDisplayDoll.cs
++++ b/candidate/Terraria.GameContent.Tile_Entities/TEDisplayDoll.cs
+@@ -31,9 +31,9 @@
+ 
+ 	private Player _dollPlayer;
+ 
+-	private Item[] _equip;
+-
+-	private Item[] _dyes;
++	public Item[] _equip;
++
++	public Item[] _dyes;
+ 
+ 	private Item[] _misc;
+ 
+diff --git a/base080/Terraria.GameContent.Tile_Entities/TEHatRack.cs b/candidate/Terraria.GameContent.Tile_Entities/TEHatRack.cs
+--- a/base080/Terraria.GameContent.Tile_Entities/TEHatRack.cs
++++ b/candidate/Terraria.GameContent.Tile_Entities/TEHatRack.cs
+@@ -18,9 +18,9 @@
+ 
+ 	private Player _dollPlayer;
+ 
+-	private Item[] _items;
+-
+-	private Item[] _dyes;
++	public Item[] _items;
++
++	public Item[] _dyes;
+ 
+ 	private static int hatTargetSlot;
+ 
+diff --git a/base080/Terraria/Netplay.cs b/candidate/Terraria/Netplay.cs
+--- a/base080/Terraria/Netplay.cs
++++ b/candidate/Terraria/Netplay.cs
+@@ -132,7 +132,7 @@
+ 
+ 	public static string HostingName;
+ 
+-	private static Thread broadcastThread = null;
++	public static Thread broadcastThread = null;
+ 
+ 	public static IPAddress ServerIP
+ 	{
+@@ -233,7 +233,7 @@
+ 		return false;
+ 	}
+ 
+-	private static void OpenPort(int port)
++	public static void OpenPort(int port)
+ 	{
+ 		if (Main.dedServ)
+ 		{
+@@ -241,7 +241,7 @@
+ 		}
+ 	}
+ 
+-	private static void ClosePort(int port)
++	public static void ClosePort(int port)
+ 	{
+ 		if (Main.dedServ)
+ 		{
+diff --git a/base080/Terraria/RemoteClient.cs b/candidate/Terraria/RemoteClient.cs
+--- a/base080/Terraria/RemoteClient.cs
++++ b/candidate/Terraria/RemoteClient.cs
+@@ -328,7 +328,7 @@
+ 		}
+ 	}
+ 
+-	private void ServerReadCallBack(object state, int length)
++	public void ServerReadCallBack(object state, int length)
+ 	{
+ 		if (!Netplay.Disconnect)
+ 		{
+diff --git a/base080/Terraria.GameContent/NPCDamageTracker.cs b/candidate/Terraria.GameContent/NPCDamageTracker.cs
+--- a/base080/Terraria.GameContent/NPCDamageTracker.cs
++++ b/candidate/Terraria.GameContent/NPCDamageTracker.cs
+@@ -17,7 +17,7 @@
+ 		public LocalizedText Name;
+ 	}
+ 
+-	protected abstract class CreditEntry : IComparable<CreditEntry>
++	public abstract class CreditEntry : IComparable<CreditEntry>
+ 	{
+ 		public int Damage { get; set; }
+ 
+@@ -40,7 +40,7 @@
+ 		}
+ 	}
+ 
+-	private class PlayerCreditEntry : CreditEntry
++	public class PlayerCreditEntry : CreditEntry
+ 	{
+ 		public readonly string PlayerName;
+ 
+@@ -87,7 +87,7 @@
+ 
+ 	public static bool UseExpandedSources;
+ 
+-	private readonly List<CreditEntry> _list = new List<CreditEntry>(255);
++	public readonly List<CreditEntry> _list = new List<CreditEntry>(255);
+ 
+ 	private WorldCreditEntry _worldCredit;
+ 
+diff --git a/base080/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchor.cs b/candidate/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchor.cs
+--- a/base080/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchor.cs
++++ b/candidate/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchor.cs
+@@ -4,7 +4,7 @@
+ 
+ public abstract class TELeashedEntityAnchor : TileEntity
+ {
+-	private LeashedEntity leashedEntity;
++	public LeashedEntity leashedEntity;
+ 
+ 	public override void NetPlaceEntityAttempt(int x, int y)
+ 	{
+diff --git a/base080/Terraria/NPC.cs b/candidate/Terraria/NPC.cs
+--- a/base080/Terraria/NPC.cs
++++ b/candidate/Terraria/NPC.cs
+@@ -6187,9 +6187,9 @@
+ 
+ 	private static int activeTime = 750;
+ 
+-	private static int defaultSpawnRate = 600;
++	public static int defaultSpawnRate = 600;
+ 
+-	private static int defaultMaxSpawns = 5;
++	public static int defaultMaxSpawns = 5;
+ 
+ 	public float shimmerTransparency;
+ 
+diff --git a/base080/Terraria/Liquid.cs b/candidate/Terraria/Liquid.cs
+--- a/base080/Terraria/Liquid.cs
++++ b/candidate/Terraria/Liquid.cs
+@@ -34,7 +34,7 @@
+ 
+ 	public static bool quickSettle;
+ 
+-	private static int wetCounter;
++	public static int wetCounter;
+ 
+ 	public static int panicCounter;
+ 
+@@ -50,9 +50,9 @@
+ 
+ 	public int delay;
+ 
+-	private static HashSet<int> _netChangeSet = new HashSet<int>();
+-
+-	private static HashSet<int> _swapNetChangeSet = new HashSet<int>();
++	public static HashSet<int> _netChangeSet = new HashSet<int>();
++
++	public static HashSet<int> _swapNetChangeSet = new HashSet<int>();
+ 
+ 	public static void NetSendLiquid(int x, int y)
+ 	{
+diff --git a/base080/Terraria.Map/MapHelper.cs b/candidate/Terraria.Map/MapHelper.cs
+--- a/base080/Terraria.Map/MapHelper.cs
++++ b/candidate/Terraria.Map/MapHelper.cs
+@@ -188,7 +188,7 @@
+ 
+ 	private static ushort hellPosition;
+ 
+-	private static Color[] colorLookup;
++	public static Color[] colorLookup;
+ 
+ 	private static ushort[] snowTypes;
+ 
+diff --git a/base080/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchorWithItem.cs b/candidate/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchorWithItem.cs
+--- a/base080/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchorWithItem.cs
++++ b/candidate/Terraria.GameContent.Tile_Entities/TELeashedEntityAnchorWithItem.cs
+@@ -5,7 +5,7 @@
+ 
+ public abstract class TELeashedEntityAnchorWithItem : TELeashedEntityAnchor
+ {
+-	protected int itemType;
++	public int itemType;
+ 
+ 	public override void WriteExtraData(BinaryWriter writer, bool networkSend)
+ 	{
+diff --git a/base080/Terraria/Player.cs b/candidate/Terraria/Player.cs
+--- a/base080/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -1621,7 +1621,7 @@
+ 
+ 	public Vector2 netOffset;
+ 
+-	internal Vector2? netCameraTarget;
++	public Vector2? netCameraTarget;
+ 
+ 	internal Vector2? lastSyncedNetCameraTarget;
+ 
+diff --git a/base080/Terraria/NetMessage.cs b/candidate/Terraria/NetMessage.cs
+--- a/base080/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -3042,7 +3042,7 @@
+ 		}
+ 	}
+ 
+-	private static void SyncOnePlayer(int plr, int toWho, int fromWho)
++	public static void SyncOnePlayer(int plr, int toWho, int fromWho)
+ 	{
+ 		if (Netplay.Clients[plr].State == 10)
+ 		{
+diff --git a/base080/Terraria.GameContent.Tile_Entities/TEKiteAnchor.cs b/candidate/Terraria.GameContent.Tile_Entities/TEKiteAnchor.cs
+--- a/base080/Terraria.GameContent.Tile_Entities/TEKiteAnchor.cs
++++ b/candidate/Terraria.GameContent.Tile_Entities/TEKiteAnchor.cs
+@@ -6,7 +6,7 @@
+ 
+ public class TEKiteAnchor : TELeashedEntityAnchorWithItem
+ {
+-	private static byte _myEntityID;
++	public static byte _myEntityID;
+ 
+ 	public TEKiteAnchor()
+ 	{
+diff --git a/base080/Terraria.GameContent.Tile_Entities/TECritterAnchor.cs b/candidate/Terraria.GameContent.Tile_Entities/TECritterAnchor.cs
+--- a/base080/Terraria.GameContent.Tile_Entities/TECritterAnchor.cs
++++ b/candidate/Terraria.GameContent.Tile_Entities/TECritterAnchor.cs
+@@ -6,7 +6,7 @@
+ 
+ public class TECritterAnchor : TELeashedEntityAnchorWithItem
+ {
+-	private static byte _myEntityID;
++	public static byte _myEntityID;
+ 
+ 	public static LeashedCritter[] CritterPrototypes;
+ 
+diff --git a/base080/Terraria.GameContent.Events/Sandstorm.cs b/candidate/Terraria.GameContent.Events/Sandstorm.cs
+--- a/base080/Terraria.GameContent.Events/Sandstorm.cs
++++ b/candidate/Terraria.GameContent.Events/Sandstorm.cs
+@@ -115,14 +115,14 @@
+ 		}
+ 	}
+ 
+-	private static void StartSandstorm()
++	public static void StartSandstorm()
+ 	{
+ 		Happening = true;
+ 		TimeLeft = Main.rand.Next(28800, 86401);
+ 		ChangeSeverityIntentions();
+ 	}
+ 
+-	private static void StopSandstorm()
++	public static void StopSandstorm()
+ 	{
+ 		Happening = false;
+ 		TimeLeft = 0;
+diff --git a/base080/Terraria.DataStructures/TileEntity.cs b/candidate/Terraria.DataStructures/TileEntity.cs
+--- a/base080/Terraria.DataStructures/TileEntity.cs
++++ b/candidate/Terraria.DataStructures/TileEntity.cs
+@@ -96,7 +96,7 @@
+ 	{
+ 	}
+ 
+-	protected static int Place(int x, int y, int type)
++	public static int Place(int x, int y, int type)
+ 	{
+ 		TileEntity tileEntity = manager.GenerateInstance(type);
+ 		tileEntity.Position = new Point16(x, y);
+diff --git a/base080/Terraria.DataStructures/PlayerDeathReason.cs b/candidate/Terraria.DataStructures/PlayerDeathReason.cs
+--- a/base080/Terraria.DataStructures/PlayerDeathReason.cs
++++ b/candidate/Terraria.DataStructures/PlayerDeathReason.cs
+@@ -5,15 +5,15 @@
+ 
+ public class PlayerDeathReason
+ {
+-	private int _sourcePlayerIndex = -1;
++	public int _sourcePlayerIndex = -1;
+ 
+ 	private int _sourceNPCIndex = -1;
+ 
+-	private int _sourceProjectileLocalIndex = -1;
++	public int _sourceProjectileLocalIndex = -1;
+ 
+ 	private int _sourceOtherIndex = -1;
+ 
+-	private int _sourceProjectileType;
++	public int _sourceProjectileType;
+ 
+ 	private int _sourceItemType;
+ 
+diff --git a/base080/Terraria.ID/ItemID.cs b/candidate/Terraria.ID/ItemID.cs
+--- a/base080/Terraria.ID/ItemID.cs
++++ b/candidate/Terraria.ID/ItemID.cs
+@@ -42,6 +42,9 @@
+ 	public class Sets
+ 	{
+ 		public static SetFactory Factory = new SetFactory(Count);
++
++		// Existing TerrariaRuntime host classification, populated by Vega.
++		public static bool[] Explosives;
+ 
+ 		public static PlacementDetails[] DerivedPlacementDetails = Factory.CreateCustomSet(new PlacementDetails
+ 		{

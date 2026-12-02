@@ -1,0 +1,20 @@
+diff --git a/before/Terraria/TimeLogger.cs b/after/Terraria/TimeLogger.cs
+index b9259a4..b0d1cbf 100644
+--- a/before/Terraria/TimeLogger.cs
++++ b/after/Terraria/TimeLogger.cs
+@@ -62,4 +62,15 @@ public static class TimeLogger
+ 		public void StartNextFrame()
+ 		{
++			// At a full-window rollover, the previous scan proved that all entries
++			// are unused. Add only writes the current slot; Reset sets count to zero.
++			// Preserve public stats even if an external caller changed their fields.
++			if (count == values.Length && usedCount == 0 && !used[next])
++			{
++				next = (next + 1) % values.Length;
++				previous = (median = (p90 = (max = 0)));
++				values[next] = 0;
++				used[next] = false;
++				return;
++			}
+ 			if (used[next])
+ 			{

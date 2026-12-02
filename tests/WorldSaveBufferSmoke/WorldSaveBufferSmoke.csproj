@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <Reference Include="TerrariaRuntime">
+    <Reference Include="$([System.IO.Path]::GetFileNameWithoutExtension('$(RuntimeAssemblyPath)'))">
       <HintPath>$(RuntimeAssemblyPath)</HintPath>
     </Reference>
   </ItemGroup>

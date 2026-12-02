@@ -1,0 +1,157 @@
+diff --git a/before/Terraria/Main.cs b/after/Terraria/Main.cs
+index f1b5922..81868d6 100644
+--- a/before/Terraria/Main.cs
++++ b/after/Terraria/Main.cs
+@@ -5946,4 +5946,5 @@ public class Main : Terraria.Server.Game
+ 		double num6 = 16.666666666666668;
+ 		double num7 = 0.0;
++		double nextPacedTick = 0;
+ 		Netplay.StartServer();
+ 		gameMenu = false;
+@@ -5951,8 +5952,11 @@ public class Main : Terraria.Server.Game
+ 		while (!Netplay.Disconnect)
+ 		{
+-			double totalMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
+-			if (totalMilliseconds + num7 >= num6)
++			bool paced = TerrariaRuntime.DedicatedTickPacing.Enabled &&
++				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients);
++			if (paced && Netplay.Disconnect) break;
++			double totalMilliseconds = paced ? 0 : stopwatch.Elapsed.TotalMilliseconds;
++			if (paced || totalMilliseconds + num7 >= num6)
+ 			{
+-				num7 += totalMilliseconds - num6;
++				if (!paced) num7 += totalMilliseconds - num6;
+ 				stopwatch.Reset();
+ 				stopwatch.Start();
+@@ -5984,4 +5988,5 @@ public class Main : Terraria.Server.Game
+ 				}
+ 				TerrariaRuntime.Hooks.Main.NotifyDedicatedTickCompleted(stopwatch);
++				if (paced) continue;
+ 				double num8 = stopwatch.Elapsed.TotalMilliseconds + num7;
+ 				if (num8 < num6)
+@@ -6001,4 +6006,5 @@ public class Main : Terraria.Server.Game
+ 			Thread.Sleep(0);
+ 		}
++		TerrariaRuntime.DedicatedTickPacing.EndWait();
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldStopping();
+ 		if (Netplay.SaveOnServerExit)
+diff --git a/after/TerrariaRuntime/DedicatedTickPacing.cs b/after/TerrariaRuntime/DedicatedTickPacing.cs
+new file mode 100644
+index 0000000..df6f28f
+--- /dev/null
++++ b/after/TerrariaRuntime/DedicatedTickPacing.cs
+@@ -0,0 +1,114 @@
++#nullable enable
++using System;
++using System.Diagnostics;
++using System.Runtime.InteropServices;
++using System.Threading;
++using Microsoft.Win32.SafeHandles;
++
++namespace TerrariaRuntime
++{
++    /// <summary>
++    /// Optional connected-world timer. A monotonic target advances at 60 Hz,
++    /// but missed whole periods do not become a backlog of game updates.
++    /// Native idle/network-only updates retain their original scheduling.
++    /// </summary>
++    internal static class DedicatedTickPacing
++    {
++        internal static readonly bool Enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DEDICATED_TICK_PACING") == "1";
++        private static readonly double Period = Stopwatch.Frequency / 60d;
++        [ThreadStatic] private static SafeWaitHandle? windowsTimer;
++        [ThreadStatic] private static bool timerAttempted;
++
++        internal static bool TryWait(ref double target, ref double vanillaCredit, bool connected)
++        {
++            if (!Enabled) return false;
++            if (!connected)
++            {
++                if (target != 0)
++                {
++                    target = 0;
++                    vanillaCredit = 0;
++                    EndWait();
++                }
++                return false;
++            }
++
++            // When waking an idle server, do not inherit idle timer debt.
++            vanillaCredit = 0;
++            long now = Stopwatch.GetTimestamp();
++            if (target == 0) target = now;
++
++            while (target > now)
++            {
++                var remaining = (target - now) * 1000 / Stopwatch.Frequency;
++                // Positive wait, not repeated Thread.Sleep(0) or busy polling.
++                // Recheck against the monotonic clock to handle early wake-ups.
++                if (!TryWaitWindows(remaining))
++                    Thread.Sleep(Math.Max(1, (int)Math.Ceiling(remaining)));
++                now = Stopwatch.GetTimestamp();
++            }
++            target = NextTarget(target, now, Period);
++            return true;
++        }
++
++        // Preserve the phase if less than one period late. Otherwise advance
++        // from now, not from an obsolete target. Exposed only internally so
++        // deterministic qualification can test missed-deadline semantics.
++        internal static double NextTarget(double target, double now, double period)
++        {
++            double next = target + period;
++            return next <= now ? now + period : next;
++        }
++
++        /// <summary>Release only this dedicated thread's waiter, never change system timer resolution.</summary>
++        internal static void EndWait()
++        {
++            windowsTimer?.Dispose();
++            windowsTimer = null;
++            timerAttempted = false;
++        }
++
++        private static bool TryWaitWindows(double milliseconds)
++        {
++            // A normal Windows Sleep may round 1 ms to the ~15.6 ms clock interval.
++            // A local waitable timer avoids that jitter without timeBeginPeriod or spin.
++            if (!timerAttempted)
++            {
++                timerAttempted = true;
++                if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17134))
++                {
++                    windowsTimer = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero,
++                        0x2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */,
++                        0x100002 /* SYNCHRONIZE | TIMER_MODIFY_STATE */);
++                    if (windowsTimer.IsInvalid)
++                    {
++                        windowsTimer.Dispose();
++                        windowsTimer = null;
++                    }
++                }
++            }
++            if (windowsTimer is not { } timer) return false;
++            long due = -Math.Max(1, (long)Math.Ceiling(milliseconds * TimeSpan.TicksPerMillisecond));
++            if (SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false))
++            {
++                uint result = WaitForSingleObject(timer, 100);
++                // A timed-out wait is followed by another monotonic clock check.
++                if (result is 0 or 0x102) return true;
++            }
++            timer.Dispose();
++            windowsTimer = null;
++            return false;
++        }
++
++        [DllImport("kernel32.dll", ExactSpelling = true)]
++        private static extern SafeWaitHandle CreateWaitableTimerExW(IntPtr attributes, IntPtr name, uint flags, uint access);
++
++        [DllImport("kernel32.dll", ExactSpelling = true)]
++        [return: MarshalAs(UnmanagedType.Bool)]
++        private static extern bool SetWaitableTimer(SafeWaitHandle timer, ref long due, int period,
++            IntPtr callback, IntPtr argument, [MarshalAs(UnmanagedType.Bool)] bool resume);
++
++        [DllImport("kernel32.dll", ExactSpelling = true)]
++        private static extern uint WaitForSingleObject(SafeWaitHandle handle, uint milliseconds);
++    }
++}

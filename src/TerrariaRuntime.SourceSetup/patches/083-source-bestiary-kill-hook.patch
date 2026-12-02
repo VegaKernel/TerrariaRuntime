@@ -1,0 +1,46 @@
+diff --git a/base083/Terraria.GameContent.Bestiary/NPCKillsTracker.cs b/candidate/Terraria.GameContent.Bestiary/NPCKillsTracker.cs
+index 86a84bc..10f3c27 100644
+--- a/base083/Terraria.GameContent.Bestiary/NPCKillsTracker.cs
++++ b/candidate/Terraria.GameContent.Bestiary/NPCKillsTracker.cs
+@@ -21,6 +21,15 @@ public class NPCKillsTracker : IPersistentPerWorldContent, IOnPlayerJoining
+ 	}
+ 
+ 	public void RegisterKill(NPC npc)
++	{
++		var continuation = global::On.Terraria.GameContent.Bestiary.NPCKillsTracker.GetRegisterKillContinuation();
++		if (continuation == null)
++			terraria_runtime_on_RegisterKill(npc);
++		else
++			continuation(this, npc);
++	}
++
++	internal void terraria_runtime_on_RegisterKill(global::Terraria.NPC npc)
+ 	{
+ 		string bestiaryCreditId = npc.GetBestiaryCreditId();
+ 		_killCountsByNpcId.TryGetValue(bestiaryCreditId, out var value);
+diff --git a/candidate/TerrariaRuntime/On.NPCKillsTracker.083.Source.cs b/candidate/TerrariaRuntime/On.NPCKillsTracker.083.Source.cs
+new file mode 100644
+index 0000000..8a8a82e
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.NPCKillsTracker.083.Source.cs
+@@ -0,0 +1,20 @@
++namespace On.Terraria.GameContent.Bestiary;
++
++/// <summary>Source-level continuation hooks for native NPCKillsTracker boundaries.</summary>
++public static partial class NPCKillsTracker
++{
++    public delegate void orig_RegisterKill(global::Terraria.GameContent.Bestiary.NPCKillsTracker self, global::Terraria.NPC npc);
++    public delegate void hook_RegisterKill(orig_RegisterKill orig, global::Terraria.GameContent.Bestiary.NPCKillsTracker self, global::Terraria.NPC npc);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_RegisterKill, hook_RegisterKill> RegisterKillChain =
++        new(static (global::Terraria.GameContent.Bestiary.NPCKillsTracker self, global::Terraria.NPC npc) => self.terraria_runtime_on_RegisterKill(npc),
++            static (hook, next) => (global::Terraria.GameContent.Bestiary.NPCKillsTracker self, global::Terraria.NPC npc) => hook(next, self, npc));
++
++    public static event hook_RegisterKill RegisterKill
++    {
++        add => RegisterKillChain.Add(value);
++        remove => RegisterKillChain.Remove(value);
++    }
++
++    internal static orig_RegisterKill GetRegisterKillContinuation() => RegisterKillChain.Current;
++}

@@ -1,0 +1,143 @@
+diff --git a/original/Terraria/NetMessage.cs b/candidate/Terraria/NetMessage.cs
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -90,6 +90,19 @@
+ 	}
+ 
+ 	public static void SendData(int msgType, int remoteClient = -1, int ignoreClient = -1, NetworkText text = null, int number = 0, float number2 = 0f, float number3 = 0f, float number4 = 0f, int number5 = 0, int number6 = 0, int number7 = 0)
++	{
++		var subscribers = global::HookEvents.Terraria.NetMessage.GetSendDataSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_SendData(msgType, remoteClient, ignoreClient, text, number, number2, number3, number4, number5, number6, number7);
++			return;
++		}
++		var args = global::HookEvents.Terraria.NetMessage.InvokeSendDataWithSubscribers(null, terraria_runtime_hook_SendData, msgType, remoteClient, ignoreClient, text, number, number2, number3, number4, number5, number6, number7, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_SendData(args.msgType, args.remoteClient, args.ignoreClient, args.text, args.number, args.number2, args.number3, args.number4, args.number5, args.number6, args.number7);
++	}
++
++	public static void terraria_runtime_hook_SendData(int msgType, int remoteClient = -1, int ignoreClient = -1, NetworkText text = null, int number = 0, float number2 = 0f, float number3 = 0f, float number4 = 0f, int number5 = 0, int number6 = 0, int number7 = 0)
+ 	{
+ 		if (!TerrariaRuntime.Hooks.NetMessage.HasSendDataSubscribers)
+ 		{
+@@ -1977,6 +1990,20 @@
+ 
+ 	public static void SendPacket(byte[] data, int remoteClient)
+ 	{
++		var subscribers = global::HookEvents.Terraria.NetMessage.GetSendPacketSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_SendPacket(data, remoteClient);
++			return;
++		}
++		data = TerrariaRuntime.Hooks.NetMessage.EnsureOwnedPacketBeforeHook(data);
++		var args = global::HookEvents.Terraria.NetMessage.InvokeSendPacketWithSubscribers(null, terraria_runtime_hook_SendPacket, data, remoteClient, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_SendPacket(args.data, args.remoteClient);
++	}
++
++	public static void terraria_runtime_hook_SendPacket(byte[] data, int remoteClient)
++	{
+ 		try
+ 		{
+ 			ushort num = BitConverter.ToUInt16(data, 0);
+diff --git a/candidate/TerrariaRuntime/HookEvents.NetMessage.cs b/candidate/TerrariaRuntime/HookEvents.NetMessage.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.NetMessage.cs
+@@ -0,0 +1,94 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++using Terraria.Localization;
++
++namespace HookEvents.Terraria;
++
++public static partial class NetMessage
++{
++    public class SendDataEventArgs
++    {
++        public delegate void OriginalMethodDelegate(int msgType, int remoteClient, int ignoreClient, NetworkText text, int number, float number2, float number3, float number4, int number5, int number6, int number7);
++        public int msgType;
++        public int remoteClient;
++        public int ignoreClient;
++        public NetworkText text;
++        public int number;
++        public float number2;
++        public float number3;
++        public float number4;
++        public int number5;
++        public int number6;
++        public int number7;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++    public static event EventHandler<SendDataEventArgs> SendData;
++    internal static EventHandler<SendDataEventArgs> GetSendDataSubscriberSnapshot() => SendData;
++    public static SendDataEventArgs InvokeSendData(object instanceAsSender, SendDataEventArgs.OriginalMethodDelegate originalMethod, int msgType, int remoteClient, int ignoreClient, NetworkText text, int number, float number2, float number3, float number4, int number5, int number6, int number7) =>
++        InvokeSendDataWithSubscribers(instanceAsSender, originalMethod, msgType, remoteClient, ignoreClient, text, number, number2, number3, number4, number5, number6, number7, SendData);
++
++    internal static SendDataEventArgs InvokeSendDataWithSubscribers(object instanceAsSender, SendDataEventArgs.OriginalMethodDelegate originalMethod, int msgType, int remoteClient, int ignoreClient, NetworkText text, int number, float number2, float number3, float number4, int number5, int number6, int number7, EventHandler<SendDataEventArgs> subscribers)
++    {
++        var args = new SendDataEventArgs
++        {
++            OriginalMethod = originalMethod,
++            msgType = msgType,
++            remoteClient = remoteClient,
++            ignoreClient = ignoreClient,
++            text = text,
++            number = number,
++            number2 = number2,
++            number3 = number3,
++            number4 = number4,
++            number5 = number5,
++            number6 = number6,
++            number7 = number7,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class SendPacketEventArgs
++    {
++        public delegate void OriginalMethodDelegate(byte[] data, int remoteClient);
++        public byte[] data;
++        public int remoteClient;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++    public static event EventHandler<SendPacketEventArgs> SendPacket;
++    internal static EventHandler<SendPacketEventArgs> GetSendPacketSubscriberSnapshot() => SendPacket;
++    public static SendPacketEventArgs InvokeSendPacket(object instanceAsSender, SendPacketEventArgs.OriginalMethodDelegate originalMethod, byte[] data, int remoteClient) =>
++        InvokeSendPacketWithSubscribers(instanceAsSender, originalMethod, data, remoteClient, SendPacket);
++
++    internal static SendPacketEventArgs InvokeSendPacketWithSubscribers(object instanceAsSender, SendPacketEventArgs.OriginalMethodDelegate originalMethod, byte[] data, int remoteClient, EventHandler<SendPacketEventArgs> subscribers)
++    {
++        var args = new SendPacketEventArgs
++        {
++            OriginalMethod = originalMethod,
++            data = data,
++            remoteClient = remoteClient,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++}

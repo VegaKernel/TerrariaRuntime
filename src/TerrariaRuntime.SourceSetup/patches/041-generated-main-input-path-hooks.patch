@@ -1,0 +1,161 @@
+diff --git a/base041/Terraria/Main.cs b/candidate/Terraria/Main.cs
+index 8001838..a0e18dd 100644
+--- a/base041/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -2982,7 +2982,19 @@ public class Main : Terraria.Server.Game
+ 
+ 	public static string playerPathName => ActivePlayerFileData.Path;
+ 
+-	public static string worldPathName => ActiveWorldFileData.Path;
++	public static string worldPathName
++	{
++		get
++		{
++			var subscribers = global::HookEvents.Terraria.Main.Getget_worldPathNameSubscriberSnapshot();
++			if (subscribers == null)
++				return terraria_runtime_hook_get_worldPathName();
++			var args = global::HookEvents.Terraria.Main.Invokeget_worldPathNameWithSubscribers(null, terraria_runtime_hook_get_worldPathName, subscribers);
++			return args.ContinueExecution ? terraria_runtime_hook_get_worldPathName() : args.HookReturnValue;
++		}
++	}
++
++	public static string terraria_runtime_hook_get_worldPathName() => ActiveWorldFileData.Path;
+ 
+ 	public static bool HoveringAnInteractable
+ 	{
+@@ -6076,6 +6088,19 @@ public class Main : Terraria.Server.Game
+ 	}
+ 
+ 	public static void startDedInput()
++	{
++		var subscribers = global::HookEvents.Terraria.Main.GetstartDedInputSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_startDedInput();
++			return;
++		}
++		var args = global::HookEvents.Terraria.Main.InvokestartDedInputWithSubscribers(null, terraria_runtime_hook_startDedInput, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_startDedInput();
++	}
++
++	public static void terraria_runtime_hook_startDedInput()
+ 	{
+ 		Thread thread = new Thread(startDedInputCallBack);
+ 		thread.IsBackground = true;
+@@ -6388,7 +6413,16 @@ public class Main : Terraria.Server.Game
+ 		return num;
+ 	}
+ 
+-	private static string ReadLineInput()
++	public static string ReadLineInput()
++	{
++		var subscribers = global::HookEvents.Terraria.Main.GetReadLineInputSubscriberSnapshot();
++		if (subscribers == null)
++			return terraria_runtime_hook_ReadLineInput();
++		var args = global::HookEvents.Terraria.Main.InvokeReadLineInputWithSubscribers(null, terraria_runtime_hook_ReadLineInput, subscribers);
++		return args.ContinueExecution ? terraria_runtime_hook_ReadLineInput() : args.HookReturnValue;
++	}
++
++	public static string terraria_runtime_hook_ReadLineInput()
+ 	{
+ 		string text = null;
+ 		do
+diff --git a/candidate/TerrariaRuntime/HookEvents.Main.Input.cs b/candidate/TerrariaRuntime/HookEvents.Main.Input.cs
+new file mode 100644
+index 0000000..49b8b5c
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.Main.Input.cs
+@@ -0,0 +1,92 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++
++namespace HookEvents.Terraria;
++
++public static partial class Main
++{
++    public class ReadLineInputEventArgs
++    {
++        public delegate string OriginalMethodDelegate();
++        public string HookReturnValue;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<ReadLineInputEventArgs> ReadLineInput;
++
++    internal static EventHandler<ReadLineInputEventArgs> GetReadLineInputSubscriberSnapshot() => ReadLineInput;
++
++    public static ReadLineInputEventArgs InvokeReadLineInput(object instanceAsSender, ReadLineInputEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeReadLineInputWithSubscribers(instanceAsSender, originalMethod, ReadLineInput);
++
++    internal static ReadLineInputEventArgs InvokeReadLineInputWithSubscribers(object sender,
++        ReadLineInputEventArgs.OriginalMethodDelegate originalMethod, EventHandler<ReadLineInputEventArgs> subscriberSnapshot)
++    {
++        var args = new ReadLineInputEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++
++    public class startDedInputEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<startDedInputEventArgs> startDedInput;
++
++    internal static EventHandler<startDedInputEventArgs> GetstartDedInputSubscriberSnapshot() => startDedInput;
++
++    public static startDedInputEventArgs InvokestartDedInput(object instanceAsSender, startDedInputEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokestartDedInputWithSubscribers(instanceAsSender, originalMethod, startDedInput);
++
++    internal static startDedInputEventArgs InvokestartDedInputWithSubscribers(object sender,
++        startDedInputEventArgs.OriginalMethodDelegate originalMethod, EventHandler<startDedInputEventArgs> subscriberSnapshot)
++    {
++        var args = new startDedInputEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++
++    public class get_worldPathNameEventArgs
++    {
++        public delegate string OriginalMethodDelegate();
++        public string HookReturnValue;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<get_worldPathNameEventArgs> get_worldPathName;
++
++    internal static EventHandler<get_worldPathNameEventArgs> Getget_worldPathNameSubscriberSnapshot() => get_worldPathName;
++
++    public static get_worldPathNameEventArgs Invokeget_worldPathName(object instanceAsSender, get_worldPathNameEventArgs.OriginalMethodDelegate originalMethod) =>
++        Invokeget_worldPathNameWithSubscribers(instanceAsSender, originalMethod, get_worldPathName);
++
++    internal static get_worldPathNameEventArgs Invokeget_worldPathNameWithSubscribers(object sender,
++        get_worldPathNameEventArgs.OriginalMethodDelegate originalMethod, EventHandler<get_worldPathNameEventArgs> subscriberSnapshot)
++    {
++        var args = new get_worldPathNameEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++}

@@ -1,0 +1,37 @@
+diff --git a/base096/Terraria/Player.cs b/candidate/Terraria/Player.cs
+index 2b9bb5a..60c90b1 100644
+--- a/base096/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -32062,7 +32062,7 @@ public class Player : Entity, IFixLoadedData
+ 			num2 = 0;
+ 		}
+ 		LockOnHelper.SetUP();
+-		ItemCheck();
++		ItemCheckCore(Main.dedServ);
+ 		LockOnHelper.SetDOWN();
+ 		if (num2 != 0)
+ 		{
+@@ -42921,7 +42921,9 @@ public class Player : Entity, IFixLoadedData
+ 		return targetPos;
+ 	}
+ 
+-	public void ItemCheck()
++	public void ItemCheck() => ItemCheckCore(refreshIdleSnapshotInCaller: false);
++
++	private void ItemCheckCore(bool refreshIdleSnapshotInCaller)
+ 	{
+ 		pendingItemReuse = false;
+ 		if (CCed)
+@@ -43590,8 +43592,11 @@ public class Player : Entity, IFixLoadedData
+ 					lastVisualizedSelectedItem = item.Clone();
+ 				}
+ 			}
+-			else
++			else if (!refreshIdleSnapshotInCaller || itemAnimation != 0)
+ 			{
++				// On a dedicated wrapped idle update, the caller immediately
++				// publishes a fresh HeldItem clone. No native reader can observe
++				// this intermediate remote snapshot before that replacement.
+ 				lastVisualizedSelectedItem = item.Clone();
+ 			}
+ 			if (whoAmI == Main.myPlayer)

@@ -1,0 +1,388 @@
+diff --git a/base050/Terraria.IO/WorldFile.cs b/candidate/Terraria.IO/WorldFile.cs
+index 2ff4e2c..7f33ad6 100644
+--- a/base050/Terraria.IO/WorldFile.cs
++++ b/candidate/Terraria.IO/WorldFile.cs
+@@ -645,6 +645,20 @@ public class WorldFile
+ 	}
+ 
+ 	public static void LoadWorld()
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadWorldSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_LoadWorld();
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadWorldWithSubscribers(null,
++			terraria_runtime_hook_LoadWorld, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_LoadWorld();
++	}
++
++	public static void terraria_runtime_hook_LoadWorld()
+ 	{
+ 		if (Main.rand == null)
+ 		{
+@@ -912,7 +926,21 @@ public class WorldFile
+ 		}
+ 	}
+ 
+-	private static void InternalSaveWorld(bool useCloudSaving, bool resetTime, bool useTemps)
++	public static void InternalSaveWorld(bool useCloudSaving, bool resetTime, bool useTemps)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetInternalSaveWorldSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_InternalSaveWorld(useCloudSaving, resetTime, useTemps);
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeInternalSaveWorldWithSubscribers(null,
++			terraria_runtime_hook_InternalSaveWorld, useCloudSaving, resetTime, useTemps, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_InternalSaveWorld(args.useCloudSaving, args.resetTime, args.useTemps);
++	}
++
++	public static void terraria_runtime_hook_InternalSaveWorld(bool useCloudSaving, bool resetTime, bool useTemps)
+ 	{
+ 		Utils.TryCreatingDirectory(Main.WorldPath);
+ 		if (!useTemps)
+@@ -1769,6 +1797,16 @@ public class WorldFile
+ 	}
+ 
+ 	public static int LoadWorld_Version2(BinaryReader reader)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadWorld_Version2SubscriberSnapshot();
++		if (subscribers == null)
++			return terraria_runtime_hook_LoadWorld_Version2(reader);
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadWorld_Version2WithSubscribers(null,
++			terraria_runtime_hook_LoadWorld_Version2, reader, subscribers);
++		return args.ContinueExecution ? terraria_runtime_hook_LoadWorld_Version2(args.reader) : args.HookReturnValue;
++	}
++
++	public static int terraria_runtime_hook_LoadWorld_Version2(BinaryReader reader)
+ 	{
+ 		reader.BaseStream.Position = 0L;
+ 		if (!LoadFileFormatHeader(reader, out var importance, out var positions))
+@@ -2530,6 +2568,20 @@ public class WorldFile
+ 	}
+ 
+ 	public static void LoadWorldTiles(BinaryReader reader, bool[] importance)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadWorldTilesSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_LoadWorldTiles(reader, importance);
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadWorldTilesWithSubscribers(null,
++			terraria_runtime_hook_LoadWorldTiles, reader, importance, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_LoadWorldTiles(args.reader, args.importance);
++	}
++
++	public static void terraria_runtime_hook_LoadWorldTiles(BinaryReader reader, bool[] importance)
+ 	{
+ 		bool spanRle = TerrariaRuntime.SourceOptimizations.WorldTileRle.Enabled;
+ 		for (int i = 0; i < Main.maxTilesX; i++)
+@@ -2767,6 +2819,20 @@ public class WorldFile
+ 	}
+ 
+ 	public static void LoadChests(BinaryReader reader)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadChestsSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_LoadChests(reader);
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadChestsWithSubscribers(null,
++			terraria_runtime_hook_LoadChests, reader, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_LoadChests(args.reader);
++	}
++
++	public static void terraria_runtime_hook_LoadChests(BinaryReader reader)
+ 	{
+ 		int num = reader.ReadInt16();
+ 		int num2 = 0;
+@@ -2875,6 +2941,20 @@ public class WorldFile
+ 	}
+ 
+ 	public static void LoadSigns(BinaryReader reader)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadSignsSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_LoadSigns(reader);
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadSignsWithSubscribers(null,
++			terraria_runtime_hook_LoadSigns, reader, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_LoadSigns(args.reader);
++	}
++
++	public static void terraria_runtime_hook_LoadSigns(BinaryReader reader)
+ 	{
+ 		short num = reader.ReadInt16();
+ 		int i;
+@@ -2931,6 +3011,20 @@ public class WorldFile
+ 	}
+ 
+ 	public static void LoadNPCs(BinaryReader reader)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadNPCsSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_LoadNPCs(reader);
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadNPCsWithSubscribers(null,
++			terraria_runtime_hook_LoadNPCs, reader, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_LoadNPCs(args.reader);
++	}
++
++	public static void terraria_runtime_hook_LoadNPCs(BinaryReader reader)
+ 	{
+ 		if (_versionNumber >= 268)
+ 		{
+@@ -3390,6 +3484,20 @@ public class WorldFile
+ 	}
+ 
+ 	public static void LoadTileEntities(BinaryReader reader)
++	{
++		var subscribers = global::HookEvents.Terraria.IO.WorldFile.GetLoadTileEntitiesSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_LoadTileEntities(reader);
++			return;
++		}
++		var args = global::HookEvents.Terraria.IO.WorldFile.InvokeLoadTileEntitiesWithSubscribers(null,
++			terraria_runtime_hook_LoadTileEntities, reader, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_LoadTileEntities(args.reader);
++	}
++
++	public static void terraria_runtime_hook_LoadTileEntities(BinaryReader reader)
+ 	{
+ 		TileEntity.Clear();
+ 		int num = reader.ReadInt32();
+diff --git a/candidate/TerrariaRuntime/HookEvents.WorldFile.cs b/candidate/TerrariaRuntime/HookEvents.WorldFile.cs
+new file mode 100644
+index 0000000..b4b4e87
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.WorldFile.cs
+@@ -0,0 +1,212 @@
++using System;
++using System.IO;
++
++namespace HookEvents.Terraria.IO;
++
++/// <summary>Source-built counterparts of the generated world persistence hooks.</summary>
++public static partial class WorldFile
++{
++    public class LoadWorldEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadWorldEventArgs> LoadWorld;
++
++    internal static EventHandler<LoadWorldEventArgs> GetLoadWorldSubscriberSnapshot() => LoadWorld;
++
++    public static LoadWorldEventArgs InvokeLoadWorld(object instanceAsSender,
++        LoadWorldEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeLoadWorldWithSubscribers(instanceAsSender, originalMethod, LoadWorld);
++
++    internal static LoadWorldEventArgs InvokeLoadWorldWithSubscribers(object instanceAsSender,
++        LoadWorldEventArgs.OriginalMethodDelegate originalMethod,
++        EventHandler<LoadWorldEventArgs> subscriberSnapshot)
++    {
++        var args = new LoadWorldEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class LoadWorld_Version2EventArgs
++    {
++        public delegate int OriginalMethodDelegate(BinaryReader reader);
++        public int HookReturnValue;
++        public BinaryReader reader;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadWorld_Version2EventArgs> LoadWorld_Version2;
++
++    internal static EventHandler<LoadWorld_Version2EventArgs> GetLoadWorld_Version2SubscriberSnapshot() => LoadWorld_Version2;
++
++    public static LoadWorld_Version2EventArgs InvokeLoadWorld_Version2(object instanceAsSender,
++        LoadWorld_Version2EventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader) =>
++        InvokeLoadWorld_Version2WithSubscribers(instanceAsSender, originalMethod, reader, LoadWorld_Version2);
++
++    internal static LoadWorld_Version2EventArgs InvokeLoadWorld_Version2WithSubscribers(object instanceAsSender,
++        LoadWorld_Version2EventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader,
++        EventHandler<LoadWorld_Version2EventArgs> subscriberSnapshot)
++    {
++        var args = new LoadWorld_Version2EventArgs { OriginalMethod = originalMethod, reader = reader };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class LoadWorldTilesEventArgs
++    {
++        public delegate void OriginalMethodDelegate(BinaryReader reader, bool[] importance);
++        public BinaryReader reader;
++        public bool[] importance;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadWorldTilesEventArgs> LoadWorldTiles;
++
++    internal static EventHandler<LoadWorldTilesEventArgs> GetLoadWorldTilesSubscriberSnapshot() => LoadWorldTiles;
++
++    public static LoadWorldTilesEventArgs InvokeLoadWorldTiles(object instanceAsSender,
++        LoadWorldTilesEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader, bool[] importance) =>
++        InvokeLoadWorldTilesWithSubscribers(instanceAsSender, originalMethod, reader, importance, LoadWorldTiles);
++
++    internal static LoadWorldTilesEventArgs InvokeLoadWorldTilesWithSubscribers(object instanceAsSender,
++        LoadWorldTilesEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader, bool[] importance,
++        EventHandler<LoadWorldTilesEventArgs> subscriberSnapshot)
++    {
++        var args = new LoadWorldTilesEventArgs { OriginalMethod = originalMethod, reader = reader, importance = importance };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class LoadChestsEventArgs
++    {
++        public delegate void OriginalMethodDelegate(BinaryReader reader);
++        public BinaryReader reader;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadChestsEventArgs> LoadChests;
++
++    internal static EventHandler<LoadChestsEventArgs> GetLoadChestsSubscriberSnapshot() => LoadChests;
++
++    public static LoadChestsEventArgs InvokeLoadChests(object instanceAsSender,
++        LoadChestsEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader) =>
++        InvokeLoadChestsWithSubscribers(instanceAsSender, originalMethod, reader, LoadChests);
++
++    internal static LoadChestsEventArgs InvokeLoadChestsWithSubscribers(object instanceAsSender,
++        LoadChestsEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader,
++        EventHandler<LoadChestsEventArgs> subscriberSnapshot)
++    {
++        var args = new LoadChestsEventArgs { OriginalMethod = originalMethod, reader = reader };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class LoadSignsEventArgs
++    {
++        public delegate void OriginalMethodDelegate(BinaryReader reader);
++        public BinaryReader reader;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadSignsEventArgs> LoadSigns;
++
++    internal static EventHandler<LoadSignsEventArgs> GetLoadSignsSubscriberSnapshot() => LoadSigns;
++
++    public static LoadSignsEventArgs InvokeLoadSigns(object instanceAsSender,
++        LoadSignsEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader) =>
++        InvokeLoadSignsWithSubscribers(instanceAsSender, originalMethod, reader, LoadSigns);
++
++    internal static LoadSignsEventArgs InvokeLoadSignsWithSubscribers(object instanceAsSender,
++        LoadSignsEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader,
++        EventHandler<LoadSignsEventArgs> subscriberSnapshot)
++    {
++        var args = new LoadSignsEventArgs { OriginalMethod = originalMethod, reader = reader };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class LoadNPCsEventArgs
++    {
++        public delegate void OriginalMethodDelegate(BinaryReader reader);
++        public BinaryReader reader;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadNPCsEventArgs> LoadNPCs;
++
++    internal static EventHandler<LoadNPCsEventArgs> GetLoadNPCsSubscriberSnapshot() => LoadNPCs;
++
++    public static LoadNPCsEventArgs InvokeLoadNPCs(object instanceAsSender,
++        LoadNPCsEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader) =>
++        InvokeLoadNPCsWithSubscribers(instanceAsSender, originalMethod, reader, LoadNPCs);
++
++    internal static LoadNPCsEventArgs InvokeLoadNPCsWithSubscribers(object instanceAsSender,
++        LoadNPCsEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader,
++        EventHandler<LoadNPCsEventArgs> subscriberSnapshot)
++    {
++        var args = new LoadNPCsEventArgs { OriginalMethod = originalMethod, reader = reader };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class LoadTileEntitiesEventArgs
++    {
++        public delegate void OriginalMethodDelegate(BinaryReader reader);
++        public BinaryReader reader;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<LoadTileEntitiesEventArgs> LoadTileEntities;
++
++    internal static EventHandler<LoadTileEntitiesEventArgs> GetLoadTileEntitiesSubscriberSnapshot() => LoadTileEntities;
++
++    public static LoadTileEntitiesEventArgs InvokeLoadTileEntities(object instanceAsSender,
++        LoadTileEntitiesEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader) =>
++        InvokeLoadTileEntitiesWithSubscribers(instanceAsSender, originalMethod, reader, LoadTileEntities);
++
++    internal static LoadTileEntitiesEventArgs InvokeLoadTileEntitiesWithSubscribers(object instanceAsSender,
++        LoadTileEntitiesEventArgs.OriginalMethodDelegate originalMethod, BinaryReader reader,
++        EventHandler<LoadTileEntitiesEventArgs> subscriberSnapshot)
++    {
++        var args = new LoadTileEntitiesEventArgs { OriginalMethod = originalMethod, reader = reader };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class InternalSaveWorldEventArgs
++    {
++        public delegate void OriginalMethodDelegate(bool useCloudSaving, bool resetTime, bool useTemps);
++        public bool useCloudSaving;
++        public bool resetTime;
++        public bool useTemps;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<InternalSaveWorldEventArgs> InternalSaveWorld;
++
++    internal static EventHandler<InternalSaveWorldEventArgs> GetInternalSaveWorldSubscriberSnapshot() => InternalSaveWorld;
++
++    public static InternalSaveWorldEventArgs InvokeInternalSaveWorld(object instanceAsSender,
++        InternalSaveWorldEventArgs.OriginalMethodDelegate originalMethod, bool useCloudSaving, bool resetTime, bool useTemps) =>
++        InvokeInternalSaveWorldWithSubscribers(instanceAsSender, originalMethod, useCloudSaving, resetTime, useTemps, InternalSaveWorld);
++
++    internal static InternalSaveWorldEventArgs InvokeInternalSaveWorldWithSubscribers(object instanceAsSender,
++        InternalSaveWorldEventArgs.OriginalMethodDelegate originalMethod, bool useCloudSaving, bool resetTime, bool useTemps,
++        EventHandler<InternalSaveWorldEventArgs> subscriberSnapshot)
++    {
++        var args = new InternalSaveWorldEventArgs { OriginalMethod = originalMethod, useCloudSaving = useCloudSaving, resetTime = resetTime, useTemps = useTemps };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++}

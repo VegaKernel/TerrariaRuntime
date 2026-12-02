@@ -1,0 +1,13 @@
+diff --git a/base080/Terraria/Program.cs b/candidate/Terraria/Program.cs
+--- a/base080/Terraria/Program.cs
++++ b/candidate/Terraria/Program.cs
+@@ -157,7 +157,8 @@
+ 		try
+ 		{
+ 			Console.OutputEncoding = Encoding.UTF8;
+-			if (Platform.IsWindows)
++			// The Linux-origin ReLogic assembly may report its build platform.
++			if (OperatingSystem.IsWindows())
+ 			{
+ 				Console.InputEncoding = Encoding.Unicode;
+ 			}

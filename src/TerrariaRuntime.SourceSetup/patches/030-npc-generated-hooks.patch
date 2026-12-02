@@ -1,0 +1,251 @@
+diff --git a/base030/Terraria/NPC.cs b/candidate/Terraria/NPC.cs
+index 72a94d3..d6aa6ee 100644
+--- a/base030/Terraria/NPC.cs
++++ b/candidate/Terraria/NPC.cs
+@@ -8456,6 +8456,20 @@ public class NPC : Entity
+ 		}
+ 	}
+ 
++	// Dedicated extension point matching the existing runtime OnSetDefaultType hook.
++	public void OnSetDefaultType()
++	{
++		var subscribers = global::HookEvents.Terraria.NPC.GetOnSetDefaultTypeSubscriberSnapshot();
++		if (subscribers == null)
++			terraria_runtime_hook_OnSetDefaultType();
++		else if (global::HookEvents.Terraria.NPC.InvokeOnSetDefaultTypeWithSubscribers(this, terraria_runtime_hook_OnSetDefaultType, subscribers).ContinueExecution)
++			terraria_runtime_hook_OnSetDefaultType();
++	}
++
++	// The vanilla boundary has no additional operation. OriginalMethod is a real
++	// extension-point continuation rather than a stub of native gameplay.
++	public void terraria_runtime_hook_OnSetDefaultType() { }
++
+ 	public void SetDefaults(int Type, NPCSpawnParams spawnparams = default(NPCSpawnParams))
+ 	{
+ 		if (Main.getGoodWorld && !IsABestiaryIconDummy && spawnparams.sizeScaleOverride.HasValue)
+@@ -17814,6 +17828,7 @@ public class NPC : Entity
+ 			knockBackResist = 0.5f;
+ 			rarity = 1;
+ 		}
++		OnSetDefaultType();
+ 		if (Main.dedServ)
+ 		{
+ 			frame = default(Rectangle);
+@@ -18531,6 +18546,16 @@ public class NPC : Entity
+ 	}
+ 
+ 	public static int GetActivePlayerCount()
++	{
++		var subscribers = global::HookEvents.Terraria.NPC.GetGetActivePlayerCountSubscriberSnapshot();
++		if (subscribers == null)
++			return terraria_runtime_hook_GetActivePlayerCount();
++		var args = global::HookEvents.Terraria.NPC.InvokeGetActivePlayerCountWithSubscribers(null,
++			terraria_runtime_hook_GetActivePlayerCount, subscribers);
++		return args.ContinueExecution ? terraria_runtime_hook_GetActivePlayerCount() : args.HookReturnValue;
++	}
++
++	public static int terraria_runtime_hook_GetActivePlayerCount()
+ 	{
+ 		if (Main.netMode == 0)
+ 		{
+@@ -19861,6 +19886,15 @@ public class NPC : Entity
+ 	}
+ 
+ 	public void AI()
++	{
++		var subscribers = global::HookEvents.Terraria.NPC.GetAISubscriberSnapshot();
++		if (subscribers == null)
++			terraria_runtime_hook_AI();
++		else if (global::HookEvents.Terraria.NPC.InvokeAIWithSubscribers(this, terraria_runtime_hook_AI, subscribers).ContinueExecution)
++			terraria_runtime_hook_AI();
++	}
++
++	public void terraria_runtime_hook_AI()
+ 	{
+ 		if (aiStyle == 0)
+ 		{
+@@ -81438,6 +81472,18 @@ public class NPC : Entity
+ 	}
+ 
+ 	public static int NewNPC(IEntitySource source, int X, int Y, int Type, int Start = 0, float ai0 = 0f, float ai1 = 0f, float ai2 = 0f, float ai3 = 0f, int Target = 255)
++	{
++		var subscribers = global::HookEvents.Terraria.NPC.GetNewNPCSubscriberSnapshot();
++		if (subscribers == null)
++			return terraria_runtime_hook_NewNPC(source, X, Y, Type, Start, ai0, ai1, ai2, ai3, Target);
++		var args = global::HookEvents.Terraria.NPC.InvokeNewNPCWithSubscribers(null,
++			terraria_runtime_hook_NewNPC, source, X, Y, Type, Start, ai0, ai1, ai2, ai3, Target, subscribers);
++		return args.ContinueExecution
++			? terraria_runtime_hook_NewNPC(args.source, args.X, args.Y, args.Type, args.Start, args.ai0, args.ai1, args.ai2, args.ai3, args.Target)
++			: args.HookReturnValue;
++	}
++
++	public static int terraria_runtime_hook_NewNPC(IEntitySource source, int X, int Y, int Type, int Start = 0, float ai0 = 0f, float ai1 = 0f, float ai2 = 0f, float ai3 = 0f, int Target = 255)
+ 	{
+ 		if (Main.getGoodWorld && Main.rand.Next(3) != 0)
+ 		{
+diff --git a/candidate/TerrariaRuntime/HookDelegate.cs b/candidate/TerrariaRuntime/HookDelegate.cs
+new file mode 100644
+index 0000000..a8b0675
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookDelegate.cs
+@@ -0,0 +1,22 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++namespace HookEvents;
++
++// C# generic spelling is conventional; old generated metadata was nonstandard.
++public delegate void HookDelegate<TSender, TArgs>(TSender sender, TArgs args);
+diff --git a/candidate/TerrariaRuntime/HookEvents.NPC.cs b/candidate/TerrariaRuntime/HookEvents.NPC.cs
+new file mode 100644
+index 0000000..ca5bd00
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.NPC.cs
+@@ -0,0 +1,132 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++using NativeNpc = global::Terraria.NPC;
++using IEntitySource = global::Terraria.DataStructures.IEntitySource;
++
++namespace HookEvents.Terraria;
++
++/// <summary>Source-built counterparts of the runtime-generated NPC wrappers.</summary>
++public static partial class NPC
++{
++    public class NewNPCEventArgs
++    {
++        public delegate int OriginalMethodDelegate(IEntitySource source, int X, int Y, int Type,
++            int Start, float ai0, float ai1, float ai2, float ai3, int Target);
++
++        public int HookReturnValue;
++        public IEntitySource source;
++        public int X, Y, Type, Start;
++        public float ai0, ai1, ai2, ai3;
++        public int Target;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<NewNPCEventArgs> NewNPC;
++
++    internal static EventHandler<NewNPCEventArgs> GetNewNPCSubscriberSnapshot() => NewNPC;
++
++    public static NewNPCEventArgs InvokeNewNPC(object instanceAsSender, NewNPCEventArgs.OriginalMethodDelegate originalMethod,
++        IEntitySource source, int X, int Y, int Type, int Start, float ai0, float ai1, float ai2, float ai3, int Target) =>
++        InvokeNewNPCWithSubscribers(instanceAsSender, originalMethod, source, X, Y, Type, Start, ai0, ai1, ai2, ai3, Target, NewNPC);
++
++    internal static NewNPCEventArgs InvokeNewNPCWithSubscribers(object instanceAsSender, NewNPCEventArgs.OriginalMethodDelegate originalMethod,
++        IEntitySource source, int X, int Y, int Type, int Start, float ai0, float ai1, float ai2, float ai3, int Target,
++        EventHandler<NewNPCEventArgs> subscriberSnapshot)
++    {
++        var args = new NewNPCEventArgs
++        {
++            OriginalMethod = originalMethod, source = source, X = X, Y = Y, Type = Type, Start = Start,
++            ai0 = ai0, ai1 = ai1, ai2 = ai2, ai3 = ai3, Target = Target
++        };
++        subscriberSnapshot?.Invoke(instanceAsSender, args);
++        return args;
++    }
++
++    public class GetActivePlayerCountEventArgs
++    {
++        public delegate int OriginalMethodDelegate();
++        public int HookReturnValue;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event EventHandler<GetActivePlayerCountEventArgs> GetActivePlayerCount;
++
++    internal static EventHandler<GetActivePlayerCountEventArgs> GetGetActivePlayerCountSubscriberSnapshot() => GetActivePlayerCount;
++
++    public static GetActivePlayerCountEventArgs InvokeGetActivePlayerCount(object instanceAsSender,
++        GetActivePlayerCountEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeGetActivePlayerCountWithSubscribers(instanceAsSender, originalMethod, GetActivePlayerCount);
++
++    internal static GetActivePlayerCountEventArgs InvokeGetActivePlayerCountWithSubscribers(object sender,
++        GetActivePlayerCountEventArgs.OriginalMethodDelegate originalMethod, EventHandler<GetActivePlayerCountEventArgs> subscriberSnapshot)
++    {
++        var args = new GetActivePlayerCountEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++
++    public class AIEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event HookEvents.HookDelegate<NativeNpc, AIEventArgs> AI;
++
++    internal static HookEvents.HookDelegate<NativeNpc, AIEventArgs> GetAISubscriberSnapshot() => AI;
++
++    public static AIEventArgs InvokeAI(NativeNpc instanceAsSender, AIEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeAIWithSubscribers(instanceAsSender, originalMethod, AI);
++
++    internal static AIEventArgs InvokeAIWithSubscribers(NativeNpc sender, AIEventArgs.OriginalMethodDelegate originalMethod,
++        HookEvents.HookDelegate<NativeNpc, AIEventArgs> subscriberSnapshot)
++    {
++        var args = new AIEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++
++    public class OnSetDefaultTypeEventArgs
++    {
++        public delegate void OriginalMethodDelegate();
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event HookEvents.HookDelegate<NativeNpc, OnSetDefaultTypeEventArgs> OnSetDefaultType;
++
++    internal static HookEvents.HookDelegate<NativeNpc, OnSetDefaultTypeEventArgs> GetOnSetDefaultTypeSubscriberSnapshot() => OnSetDefaultType;
++
++    public static OnSetDefaultTypeEventArgs InvokeOnSetDefaultType(NativeNpc instanceAsSender,
++        OnSetDefaultTypeEventArgs.OriginalMethodDelegate originalMethod) =>
++        InvokeOnSetDefaultTypeWithSubscribers(instanceAsSender, originalMethod, OnSetDefaultType);
++
++    internal static OnSetDefaultTypeEventArgs InvokeOnSetDefaultTypeWithSubscribers(NativeNpc sender,
++        OnSetDefaultTypeEventArgs.OriginalMethodDelegate originalMethod,
++        HookEvents.HookDelegate<NativeNpc, OnSetDefaultTypeEventArgs> subscriberSnapshot)
++    {
++        var args = new OnSetDefaultTypeEventArgs { OriginalMethod = originalMethod };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++}

@@ -1,0 +1,458 @@
+diff --git a/Terraria.GameContent.Events/CultistRitual.cs b/Terraria.GameContent.Events/CultistRitual.cs
+index 9048350..fb5d1a2 100644
+--- a/Terraria.GameContent.Events/CultistRitual.cs
++++ b/Terraria.GameContent.Events/CultistRitual.cs
+@@ -114,7 +114,7 @@ public class CultistRitual
+ 			{
+ 				int num2 = point.X + i * 2;
+ 				int num3 = point.Y + j;
+-				if ((WorldGen.SolidTile(num2, num3) || TileID.Sets.Platforms[Framing.GetTileSafely(num2, num3).type]) && (!Collision.SolidTiles(num2 - 1, num2 + 1, num3 - 3, num3 - 1) || (!Collision.SolidTiles(num2, num2, num3 - 3, num3 - 1) && !Collision.SolidTiles(num2 + 1, num2 + 1, num3 - 3, num3 - 2) && !Collision.SolidTiles(num2 - 1, num2 - 1, num3 - 3, num3 - 2))))
++				if ((WorldGen.SolidTile(num2, num3) || TileID.Sets.Platforms[Framing.GetTileDataSafely(num2, num3).Type]) && (!Collision.SolidTiles(num2 - 1, num2 + 1, num3 - 3, num3 - 1) || (!Collision.SolidTiles(num2, num2, num3 - 3, num3 - 1) && !Collision.SolidTiles(num2 + 1, num2 + 1, num3 - 3, num3 - 2) && !Collision.SolidTiles(num2 - 1, num2 - 1, num3 - 3, num3 - 2))))
+ 				{
+ 					array[num++] = new Point(num2, num3);
+ 					break;
+@@ -145,7 +145,7 @@ public class CultistRitual
+ 			{
+ 				int num2 = point.X + i * 2;
+ 				int num3 = point.Y + j;
+-				if ((WorldGen.SolidTile(num2, num3) || TileID.Sets.Platforms[Framing.GetTileSafely(num2, num3).type]) && (!Collision.SolidTiles(num2 - 1, num2 + 1, num3 - 3, num3 - 1) || (!Collision.SolidTiles(num2, num2, num3 - 3, num3 - 1) && !Collision.SolidTiles(num2 + 1, num2 + 1, num3 - 3, num3 - 2) && !Collision.SolidTiles(num2 - 1, num2 - 1, num3 - 3, num3 - 2))))
++				if ((WorldGen.SolidTile(num2, num3) || TileID.Sets.Platforms[Framing.GetTileDataSafely(num2, num3).Type]) && (!Collision.SolidTiles(num2 - 1, num2 + 1, num3 - 3, num3 - 1) || (!Collision.SolidTiles(num2, num2, num3 - 3, num3 - 1) && !Collision.SolidTiles(num2 + 1, num2 + 1, num3 - 3, num3 - 2) && !Collision.SolidTiles(num2 - 1, num2 - 1, num3 - 3, num3 - 2))))
+ 				{
+ 					array[num++] = new Point(num2, num3);
+ 					break;
+diff --git a/Terraria.GameContent.LeashedEntities/FlyerLeashedCritter.cs b/Terraria.GameContent.LeashedEntities/FlyerLeashedCritter.cs
+index f6fffd3..7290920 100644
+--- a/Terraria.GameContent.LeashedEntities/FlyerLeashedCritter.cs
++++ b/Terraria.GameContent.LeashedEntities/FlyerLeashedCritter.cs
+@@ -205,7 +205,7 @@ public class FlyerLeashedCritter : LeashedCritter
+ 		if (velocity.Y == 0f)
+ 		{
+ 			Point16 point = base.Center.ToTileCoordinates16();
+-			if (Framing.GetTileSafely(point.X, point.Y + 1).halfBrick())
++			if (Framing.GetTileDataSafely(point.X, point.Y + 1).IsHalfBrick)
+ 			{
+ 				return new Vector2(0f, 8f);
+ 			}
+diff --git a/Terraria.GameContent.LeashedEntities/JumperLeashedCritter.cs b/Terraria.GameContent.LeashedEntities/JumperLeashedCritter.cs
+index 32ea2c6..ee4d173 100644
+--- a/Terraria.GameContent.LeashedEntities/JumperLeashedCritter.cs
++++ b/Terraria.GameContent.LeashedEntities/JumperLeashedCritter.cs
+@@ -295,7 +295,7 @@ public class JumperLeashedCritter : LeashedCritter
+ 	public override Vector2 GetDrawOffset()
+ 	{
+ 		Point16 point = base.Center.ToTileCoordinates16();
+-		if (Framing.GetTileSafely(point.X, point.Y + 1).halfBrick())
++		if (Framing.GetTileDataSafely(point.X, point.Y + 1).IsHalfBrick)
+ 		{
+ 			return new Vector2(0f, base.Center.Y % 16f);
+ 		}
+diff --git a/Terraria.GameContent.LeashedEntities/WalkerLeashedCritter.cs b/Terraria.GameContent.LeashedEntities/WalkerLeashedCritter.cs
+index 9684f35..75cc0f0 100644
+--- a/Terraria.GameContent.LeashedEntities/WalkerLeashedCritter.cs
++++ b/Terraria.GameContent.LeashedEntities/WalkerLeashedCritter.cs
+@@ -175,7 +175,7 @@ public class WalkerLeashedCritter : LeashedCritter
+ 	public override Vector2 GetDrawOffset()
+ 	{
+ 		Point16 point = base.Center.ToTileCoordinates16();
+-		if (Framing.GetTileSafely(point.X, point.Y + 1).halfBrick())
++		if (Framing.GetTileDataSafely(point.X, point.Y + 1).IsHalfBrick)
+ 		{
+ 			return new Vector2(0f, 8f);
+ 		}
+diff --git a/Terraria.GameContent.LeashedEntities/WaterStriderLeashedCritter.cs b/Terraria.GameContent.LeashedEntities/WaterStriderLeashedCritter.cs
+index d570b03..e7994d2 100644
+--- a/Terraria.GameContent.LeashedEntities/WaterStriderLeashedCritter.cs
++++ b/Terraria.GameContent.LeashedEntities/WaterStriderLeashedCritter.cs
+@@ -32,7 +32,7 @@ internal class WaterStriderLeashedCritter : JumperLeashedCritter
+ 		for (int i = 0; i < 2; i++)
+ 		{
+ 			point.Y++;
+-			byte liquid = Framing.GetTileSafely(point).liquid;
++			byte liquid = Framing.GetTileDataSafely(point).Liquid;
+ 			if (liquid != 0)
+ 			{
+ 				drawOffset.Y = (255 - liquid) / 16;
+diff --git a/Terraria.GameContent.Liquid/LiquidRenderer.cs b/Terraria.GameContent.Liquid/LiquidRenderer.cs
+index 493a94b..bf1fbf8 100644
+--- a/Terraria.GameContent.Liquid/LiquidRenderer.cs
++++ b/Terraria.GameContent.Liquid/LiquidRenderer.cs
+@@ -189,18 +189,16 @@ public class LiquidRenderer
+ 				for (int j = rectangle.Y; j < rectangle.Y + rectangle.Height; j++)
+ 				{
+ 					tile = Tiles[i, j];
+-					if (!(tile).IsValid)
+-					{
+-						tile = new Tile();
+-					}
+-					ptr2->LiquidLevel = (float)(int)tile.liquid / 255f;
+-					ptr2->IsHalfBrick = tile.halfBrick() && ptr2[-1].HasLiquid && !TileID.Sets.Platforms[tile.type];
+-					ptr2->IsSolid = WorldGen.SolidOrSlopedTile(tile);
+-					ptr2->HasLiquid = tile.liquid != 0;
++					bool present = tile.IsValid;
++					byte amount = present ? tile.liquid : (byte)0;
++					ptr2->LiquidLevel = (float)(int)amount / 255f;
++					ptr2->IsHalfBrick = present && tile.halfBrick() && ptr2[-1].HasLiquid && !TileID.Sets.Platforms[tile.type];
++					ptr2->IsSolid = present && WorldGen.SolidOrSlopedTile(tile);
++					ptr2->HasLiquid = amount != 0;
+ 					ptr2->VisibleLiquidLevel = 0f;
+ 					ptr2->HasVisibleLiquid = false;
+-					ptr2->HasWall = tile.wall != 0;
+-					ptr2->Type = tile.liquidType();
++					ptr2->HasWall = present && tile.wall != 0;
++					ptr2->Type = present ? tile.liquidType() : (byte)0;
+ 					if (ptr2->IsHalfBrick && !ptr2->HasLiquid)
+ 					{
+ 						ptr2->Type = ptr2[-1].Type;
+diff --git a/Terraria.GameContent.Tile_Entities/TEHatRack.cs b/Terraria.GameContent.Tile_Entities/TEHatRack.cs
+index c894915..22a81c4 100644
+--- a/Terraria.GameContent.Tile_Entities/TEHatRack.cs
++++ b/Terraria.GameContent.Tile_Entities/TEHatRack.cs
+@@ -167,7 +167,7 @@ public class TEHatRack : TileEntityType<TEHatRack>, IFixLoadedData
+ 		Player dollPlayer = _dollPlayer;
+ 		dollPlayer.direction = -1;
+ 		dollPlayer.Male = true;
+-		if (Framing.GetTileSafely(tileLeftX, tileTopY).frameX % 216 == 54)
++		if (Framing.GetTileDataSafely(tileLeftX, tileTopY).FrameX % 216 == 54)
+ 		{
+ 			dollPlayer.direction = 1;
+ 		}
+diff --git a/Terraria.GameContent/MinecartDiggerHelper.cs b/Terraria.GameContent/MinecartDiggerHelper.cs
+index b1986e1..0ecd581 100644
+--- a/Terraria.GameContent/MinecartDiggerHelper.cs
++++ b/Terraria.GameContent/MinecartDiggerHelper.cs
+@@ -11,7 +11,7 @@ public class MinecartDiggerHelper
+ 	{
+ 		digDirectionY = 0;
+ 		Point point = trackWorldPosition.ToTileCoordinates();
+-		if (Framing.GetTileSafely(point).type != 314 || (double)point.Y < Main.worldSurface)
++		if (Framing.GetTileDataSafely(point).Type != 314 || (double)point.Y < Main.worldSurface)
+ 		{
+ 			return;
+ 		}
+diff --git a/Terraria.GameContent/TeleportPylonsSystem.cs b/Terraria.GameContent/TeleportPylonsSystem.cs
+index 7a5cd0f..08b4136 100644
+--- a/Terraria.GameContent/TeleportPylonsSystem.cs
++++ b/Terraria.GameContent/TeleportPylonsSystem.cs
+@@ -121,7 +121,7 @@ public class TeleportPylonsSystem : IOnPlayerJoining
+ 		}
+ 		if (flag)
+ 		{
+-			if (!NPC.downedPlantBoss && (double)info.PositionInTiles.Y > Main.worldSurface && Framing.GetTileSafely(info.PositionInTiles.X, info.PositionInTiles.Y).wall == 87)
++			if (!NPC.downedPlantBoss && (double)info.PositionInTiles.Y > Main.worldSurface && Framing.GetTileDataSafely(info.PositionInTiles.X, info.PositionInTiles.Y).Wall == 87)
+ 			{
+ 				flag = false;
+ 			}
+diff --git a/Terraria/Collision.cs b/Terraria/Collision.cs
+index 393b735..eeb3d7a 100644
+--- a/Terraria/Collision.cs
++++ b/Terraria/Collision.cs
+@@ -1564,7 +1564,7 @@ public class Collision
+ 	public static bool GetWaterLineIterate(int X, int Y, out float waterLineHeight)
+ 	{
+ 		waterLineHeight = 0f;
+-		while (Y > 0 && Framing.GetTileSafely(X, Y).liquid > 0)
++		while (Y > 0 && Framing.GetTileDataSafely(X, Y).Liquid > 0)
+ 		{
+ 			Y--;
+ 		}
+@@ -2417,7 +2417,7 @@ public class Collision
+ 				{
+ 					if (i >= 1 && !(Main.tile[i - 1, j]).IsValid)
+ 					{
+-						Main.tile[i - 1, j] = new Tile();
++						Main.tile.InitializeAbsent(i - 1, j);
+ 					}
+ 					if (!hoik || i < 1 || (Main.tile[i - 1, j].slope() != 2 && Main.tile[i - 1, j].slope() != 4))
+ 					{
+diff --git a/Terraria/Framing.cs b/Terraria/Framing.cs
+index e894fb6..7756b7e 100644
+--- a/Terraria/Framing.cs
++++ b/Terraria/Framing.cs
+@@ -431,18 +431,39 @@ public class Framing
+ 		return GetTileSafely(pt.X, pt.Y);
+ 	}
+ 
+-	public static Tile GetTileSafely(int i, int j)
++	public static bool TryGetTileSafely(int i, int j, out Tile tile)
+ 	{
+ 		if (!WorldGen.InWorld(i, j))
+ 		{
+-			return new Tile();
++			tile = default;
++			return false;
+ 		}
+-		Tile tile = Main.tile[i, j];
+-		if (!(tile).IsValid)
++		tile = Main.tile[i, j];
++		if (!tile.IsValid)
+ 		{
+ 			Main.tile.InitializeAbsent(i, j);
+ 			tile = Main.tile[i, j];
+ 		}
+-		return tile;
++		return true;
++	}
++
++	public static TileData GetTileDataSafely(int i, int j) =>
++		TryGetTileSafely(i, j, out Tile tile) ? tile.Snapshot() : default;
++
++	public static TileData GetTileDataSafely(Point pt) => GetTileDataSafely(pt.X, pt.Y);
++	public static TileData GetTileDataSafely(Point16 pt) => GetTileDataSafely(pt.X, pt.Y);
++	public static TileData GetTileDataSafely(Vector2 position)
++	{
++		position /= 16f;
++		return GetTileDataSafely((int)position.X, (int)position.Y);
++	}
++
++	public static Tile GetTileSafely(int i, int j)
++	{
++		if (TryGetTileSafely(i, j, out Tile tile))
++			return tile;
++		// Unresolved native detached mutable result. Do not return a shared
++		// sentinel or turn a missing coordinate into a real world mutation.
++		return new Tile();
+ 	}
+ }
+diff --git a/Terraria/MessageBuffer.cs b/Terraria/MessageBuffer.cs
+index 41b4a0e..e8827db 100644
+--- a/Terraria/MessageBuffer.cs
++++ b/Terraria/MessageBuffer.cs
+@@ -2501,7 +2501,7 @@ public class MessageBuffer
+ 			{
+ 				Main.tile.InitializeAbsent(num249, num250);
+ 			}
+-			lock (Main.tile[num249, num250])
++			lock (Main.tile.GetWriteLock(num249, num250))
+ 			{
+ 				Main.tile[num249, num250].liquid = b19;
+ 				Main.tile[num249, num250].liquidType(liquidType);
+diff --git a/Terraria/NPC.cs b/Terraria/NPC.cs
+index 0ed0cdb..267c9f4 100644
+--- a/Terraria/NPC.cs
++++ b/Terraria/NPC.cs
+@@ -54557,7 +54557,7 @@ public class NPC : Entity
+ 						avoidFalling3 = true;
+ 						localAI[3] = num27;
+ 						int num28 = 0;
+-						for (int num29 = 0; num29 <= 10 && Framing.GetTileSafely(num25 - direction, num26 - num29).liquid != 0; num29++)
++						for (int num29 = 0; num29 <= 10 && Framing.GetTileDataSafely(num25 - direction, num26 - num29).Liquid != 0; num29++)
+ 						{
+ 							num28++;
+ 						}
+@@ -71540,7 +71540,7 @@ public class NPC : Entity
+ 		case 488:
+ 		{
+ 			int num135 = (int)localAI[1];
+-			if (Framing.GetTileSafely((int)ai[0], (int)ai[1]).frameX >= 36)
++			if (Framing.GetTileDataSafely((int)ai[0], (int)ai[1]).FrameX >= 36)
+ 			{
+ 				num135 *= -1;
+ 			}
+diff --git a/Terraria/NPCSpawningFlagsForDualDungeons.cs b/Terraria/NPCSpawningFlagsForDualDungeons.cs
+index 11fc226..c36e3b9 100644
+--- a/Terraria/NPCSpawningFlagsForDualDungeons.cs
++++ b/Terraria/NPCSpawningFlagsForDualDungeons.cs
+@@ -44,7 +44,7 @@ public struct NPCSpawningFlagsForDualDungeons
+ 	public bool ScanZonesFor(int x, int y)
+ 	{
+ 		ushort type = Main.tile[x, y].type;
+-		ushort wall = Framing.GetTileSafely(x, y - 1).wall;
++		ushort wall = Framing.GetTileDataSafely(x, y - 1).Wall;
+ 		bool result = false;
+ 		switch (type)
+ 		{
+diff --git a/Terraria/Player.cs b/Terraria/Player.cs
+index b430d88..0d80aa1 100644
+--- a/Terraria/Player.cs
++++ b/Terraria/Player.cs
+@@ -16846,7 +16846,7 @@ public class Player : Entity, IFixLoadedData
+ 			luckNeedsSync = true;
+ 			HasGardenGnomeNearby = SceneMetrics.HasGardenGnome;
+ 		}
+-		behindBackWall = Framing.GetTileSafely(base.Center).wall > 0;
++		behindBackWall = Framing.GetTileDataSafely(base.Center).Wall > 0;
+ 		if (!dead)
+ 		{
+ 			Point point = base.Center.ToTileCoordinates();
+diff --git a/Terraria/Projectile.cs b/Terraria/Projectile.cs
+index 80c5ef9..f61ad0a 100644
+--- a/Terraria/Projectile.cs
++++ b/Terraria/Projectile.cs
+@@ -38786,8 +38786,8 @@ public class Projectile : Entity
+ 		{
+ 			localAI[0] = 0f;
+ 		}
+-		bool flag12 = Framing.GetTileSafely((oldPosition + base.Size / 2f).ToTileCoordinates()).wall > 0 && flag10;
+-		bool flag13 = Framing.GetTileSafely(base.Center.ToTileCoordinates()).wall > 0 && flag10;
++		bool flag12 = Framing.GetTileDataSafely((oldPosition + base.Size / 2f).ToTileCoordinates()).Wall > 0 && flag10;
++		bool flag13 = Framing.GetTileDataSafely(base.Center.ToTileCoordinates()).Wall > 0 && flag10;
+ 		bool num2 = !flag13;
+ 		if (flag13)
+ 		{
+diff --git a/Terraria/TileMap.cs b/Terraria/TileMap.cs
+index dcaf911..39c86e6 100644
+--- a/Terraria/TileMap.cs
++++ b/Terraria/TileMap.cs
+@@ -7,7 +7,11 @@ namespace Terraria;
+ /// <summary>Detached snapshot; does not address or mutate canonical storage.</summary>
+ [StructLayout(LayoutKind.Sequential, Pack = 1)]
+ public readonly record struct TileData(ushort Type, ushort Wall, byte Liquid, ushort STileHeader,
+-    byte BTileHeader, byte BTileHeader2, byte BTileHeader3, short FrameX, short FrameY);
++    byte BTileHeader, byte BTileHeader2, byte BTileHeader3, short FrameX, short FrameY)
++{
++    public bool IsActive => (STileHeader & 0x20) != 0;
++    public bool IsHalfBrick => (STileHeader & 0x400) != 0;
++}
+ 
+ /// <summary>Experimental canonical component owner. Fixed lifetime in this compile-only branch.</summary>
+ public sealed class TileMap
+@@ -16,6 +20,7 @@ public sealed class TileMap
+     internal readonly short[] FramesX, FramesY;
+     internal readonly byte[] Liquids, Header1, Header2, Header3;
+     private readonly long[] presence;
++    private readonly object[] writeLocks = new object[256];
+ 
+     public int Width { get; }
+     public int Height { get; }
+@@ -35,6 +40,17 @@ public sealed class TileMap
+         Header2 = new byte[length];
+         Header3 = new byte[length];
+         presence = new long[(length + 63) / 64];
++        for (int i = 0; i < writeLocks.Length; i++) writeLocks[i] = new object();
++    }
++
++    // This replaces the one native lock on an individual tile reference.
++    // Same-coordinate writers share a stable world-owned synchronization
++    // root; unrelated cells may share a bounded lock stripe.
++    internal object GetWriteLock(int x, int y)
++    {
++        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
++            throw new IndexOutOfRangeException();
++        return writeLocks[(x * Height + y) & (writeLocks.Length - 1)];
+     }
+ 
+     // There is intentionally no setter: old reference assignment is not
+diff --git a/Terraria/Wiring.cs b/Terraria/Wiring.cs
+index c5ef2eb..7236ba6 100644
+--- a/Terraria/Wiring.cs
++++ b/Terraria/Wiring.cs
+@@ -784,7 +784,7 @@ public static class Wiring
+ 				}
+ 				bool flag5 = !flag3 && flag2;
+ 				bool flag6 = false;
+-				if (flag3 && Framing.GetTileSafely(lampX, lampY).frameX == 36)
++				if (flag3 && Framing.GetTileDataSafely(lampX, lampY).FrameX == 36)
+ 				{
+ 					flag6 = true;
+ 				}
+diff --git a/Terraria/WorldGen.cs b/Terraria/WorldGen.cs
+index baf4adc..f06a3a8 100644
+--- a/Terraria/WorldGen.cs
++++ b/Terraria/WorldGen.cs
+@@ -23712,7 +23712,11 @@ public class WorldGen
+ 			}
+ 			for (int j = num3; j < Main.maxTilesY; j++)
+ 			{
+-				Main.tile[i, j] = new Tile();
++				// Reset the cell payload during this exclusive world-generation pass.
++				if (!Main.tile[i, j].IsValid)
++					Main.tile.InitializeAbsent(i, j);
++				else
++					Main.tile[i, j].ClearEverything();
+ 				Main.tile[i, j].active(active: true);
+ 				Main.tile[i, j].type = 57;
+ 			}
+@@ -47860,7 +47864,7 @@ public class WorldGen
+ 		num += num2 / 18 * -1;
+ 		int num3 = tileSafely.frameX / 18;
+ 		int num4 = 0;
+-		_ = Framing.GetTileSafely(num3, num).frameY / 36;
++		_ = Framing.GetTileDataSafely(num3, num).FrameY / 36;
+ 		while (num3 > 2)
+ 		{
+ 			num3 -= 3;
+@@ -63868,7 +63872,7 @@ public class WorldGen
+ 		}
+ 		if (j >= 1 && !(Main.tile[i, j - 1]).IsValid)
+ 		{
+-			Main.tile[i, j - 1] = new Tile();
++			Main.tile.InitializeAbsent(i, j - 1);
+ 		}
+ 		int num = CheckTileBreakability(i, j);
+ 		if (num == 1)
+@@ -64266,7 +64270,7 @@ public class WorldGen
+ 		while (ExploitDestroyQueue.Count > 0)
+ 		{
+ 			Point point = ExploitDestroyQueue.Dequeue();
+-			if (Framing.GetTileSafely(point.X, point.Y).active())
++			if (Framing.GetTileDataSafely(point.X, point.Y).IsActive)
+ 			{
+ 				SquareTileFrame(point.X, point.Y);
+ 				if (Main.netMode != 0)
+@@ -71565,7 +71569,8 @@ public class WorldGen
+ 				Tile tile = Main.tile[X, i];
+ 				if (!(tile).IsValid)
+ 				{
+-					tile = (Main.tile[X, i] = new Tile());
++					Main.tile.InitializeAbsent(X, i);
++					tile = Main.tile[X, i];
+ 				}
+ 				Skyblock.hasWall[tile.wall] = true;
+ 				if (!tile.active())
+@@ -86835,13 +86840,13 @@ public class WorldGen
+ 		Tile tile2 = Main.tile[num2, num3 + 3];
+ 		if (!(tile).IsValid)
+ 		{
+-			tile = new Tile();
+-			Main.tile[num2, num3 - 1] = tile;
++			Main.tile.InitializeAbsent(num2, num3 - 1);
++			tile = Main.tile[num2, num3 - 1];
+ 		}
+ 		if (!(tile2).IsValid)
+ 		{
+-			tile2 = new Tile();
+-			Main.tile[num2, num3 + 3] = tile2;
++			Main.tile.InitializeAbsent(num2, num3 + 3);
++			tile2 = Main.tile[num2, num3 + 3];
+ 		}
+ 		if (!SolidTile(tile) || !SolidTile(tile2))
+ 		{
+@@ -86910,28 +86915,28 @@ public class WorldGen
+ 		Tile tile5 = Main.tile[i, num + 3];
+ 		if (!(tile).IsValid)
+ 		{
+-			tile = new Tile();
+-			Main.tile[i, num - 1] = tile;
++			Main.tile.InitializeAbsent(i, num - 1);
++			tile = Main.tile[i, num - 1];
+ 		}
+ 		if (!(tile2).IsValid)
+ 		{
+-			tile2 = new Tile();
+-			Main.tile[i, num] = tile2;
++			Main.tile.InitializeAbsent(i, num);
++			tile2 = Main.tile[i, num];
+ 		}
+ 		if (!(tile3).IsValid)
+ 		{
+-			tile3 = new Tile();
+-			Main.tile[i, num + 1] = tile3;
++			Main.tile.InitializeAbsent(i, num + 1);
++			tile3 = Main.tile[i, num + 1];
+ 		}
+ 		if (!(tile4).IsValid)
+ 		{
+-			tile4 = new Tile();
+-			Main.tile[i, num + 2] = tile4;
++			Main.tile.InitializeAbsent(i, num + 2);
++			tile4 = Main.tile[i, num + 2];
+ 		}
+ 		if (!(tile5).IsValid)
+ 		{
+-			tile5 = new Tile();
+-			Main.tile[i, num + 3] = tile5;
++			Main.tile.InitializeAbsent(i, num + 3);
++			tile5 = Main.tile[i, num + 3];
+ 		}
+ 		if (!SolidTile(tile))
+ 		{

@@ -1,0 +1,83 @@
+diff --git a/before/Terraria/Projectile.cs b/after/Terraria/Projectile.cs
+index 927d859..ce2ea0c 100644
+--- a/before/Terraria/Projectile.cs
++++ b/after/Terraria/Projectile.cs
+@@ -14717,5 +14717,18 @@ public class Projectile : Entity
+ 	}
+ 
+-	private void Damage_TryUsingPowders(Rectangle projRectangle)
++	public void Damage_TryUsingPowders(Rectangle projRectangle)
++	{
++		var subscribers = global::HookEvents.Terraria.Projectile.GetDamage_TryUsingPowdersSubscriberSnapshot();
++		if (subscribers == null)
++		{
++			terraria_runtime_hook_Damage_TryUsingPowders(projRectangle);
++			return;
++		}
++		var args = global::HookEvents.Terraria.Projectile.InvokeDamage_TryUsingPowdersWithSubscribers(this, terraria_runtime_hook_Damage_TryUsingPowders, projRectangle, subscribers);
++		if (args.ContinueExecution)
++			terraria_runtime_hook_Damage_TryUsingPowders(args.projRectangle);
++	}
++
++	public void terraria_runtime_hook_Damage_TryUsingPowders(Rectangle projRectangle)
+ 	{
+ 		if (type == 10 && Main.netMode != 1)
+diff --git a/after/TerrariaRuntime/HookEvents.Projectile.Powders.cs b/after/TerrariaRuntime/HookEvents.Projectile.Powders.cs
+new file mode 100644
+index 0000000..ba4aa6c
+--- /dev/null
++++ b/after/TerrariaRuntime/HookEvents.Projectile.Powders.cs
+@@ -0,0 +1,53 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using System;
++using Microsoft.Xna.Framework;
++using NativeProjectile = global::Terraria.Projectile;
++
++namespace HookEvents.Terraria;
++
++/// <summary>Source-built counterparts of the existing generated Projectile hooks.</summary>
++public static partial class Projectile
++{
++    public class Damage_TryUsingPowdersEventArgs
++    {
++        public delegate void OriginalMethodDelegate(Rectangle projRectangle);
++        public Rectangle projRectangle;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event HookEvents.HookDelegate<NativeProjectile, Damage_TryUsingPowdersEventArgs> Damage_TryUsingPowders;
++    internal static HookEvents.HookDelegate<NativeProjectile, Damage_TryUsingPowdersEventArgs> GetDamage_TryUsingPowdersSubscriberSnapshot() => Damage_TryUsingPowders;
++
++    public static Damage_TryUsingPowdersEventArgs InvokeDamage_TryUsingPowders(NativeProjectile instanceAsSender, Damage_TryUsingPowdersEventArgs.OriginalMethodDelegate originalMethod, Rectangle projRectangle) =>
++        InvokeDamage_TryUsingPowdersWithSubscribers(instanceAsSender, originalMethod, projRectangle, Damage_TryUsingPowders);
++
++    internal static Damage_TryUsingPowdersEventArgs InvokeDamage_TryUsingPowdersWithSubscribers(
++        NativeProjectile instanceAsSender, Damage_TryUsingPowdersEventArgs.OriginalMethodDelegate originalMethod, Rectangle projRectangle, HookEvents.HookDelegate<NativeProjectile, Damage_TryUsingPowdersEventArgs> subscribers)
++    {
++        var args = new Damage_TryUsingPowdersEventArgs
++        {
++            OriginalMethod = originalMethod,
++            projRectangle = projRectangle,
++        };
++        subscribers?.Invoke(instanceAsSender, args);
++        return args;
++    }
++}

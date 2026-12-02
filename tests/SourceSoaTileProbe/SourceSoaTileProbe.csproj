@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="TerrariaServer">
+      <HintPath>$(CandidateAssembly)</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Compile Include="$(AdaptedWorldSources)/*.cs" Condition="'$(AdaptedWorldSources)' != ''" />
+    <Compile Include="../SourceProviderCacheProbe/NativeAliases.cs" Link="NativeAliases.cs" />
+    <Compile Include="../SourceProviderCacheProbe/Localization.cs" Link="Localization.cs" />
+  </ItemGroup>
+  <Target Name="RequireSource" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(CandidateAssembly)') Or !Exists('$(AdaptedWorldSources)/VegaWorldImageFormat.cs')"
+           Text="Supply -p:CandidateAssembly and test-only source-adapted Vega cache sources (SourceProviderCacheProbe/prepare.py)." />
+  </Target>
+</Project>

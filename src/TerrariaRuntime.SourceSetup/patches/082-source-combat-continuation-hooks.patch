@@ -1,0 +1,188 @@
+diff --git a/base082/Terraria/Player.cs b/candidate/Terraria/Player.cs
+index 2b9bb5a..62dc22d 100644
+--- a/base082/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -38483,6 +38483,12 @@ public class Player : Entity, IFixLoadedData
+ 	}
+ 
+ 	public double Hurt(PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp = false, bool quiet = false, bool Crit = false, int cooldownCounter = -1, bool dodgeable = true)
++	{
++		var continuation = global::On.Terraria.Player.GetHurtContinuation();
++		return continuation == null ? terraria_runtime_on_Hurt(damageSource, Damage, hitDirection, pvp, quiet, Crit, cooldownCounter, dodgeable) : continuation(this, damageSource, Damage, hitDirection, pvp, quiet, Crit, cooldownCounter, dodgeable);
++	}
++
++	internal double terraria_runtime_on_Hurt(global::Terraria.DataStructures.PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable)
+ 	{
+ 		if (shimmering && AllowShimmerDodge(damageSource, cooldownCounter, dodgeable))
+ 		{
+@@ -39108,6 +39114,15 @@ public class Player : Entity, IFixLoadedData
+ 	}
+ 
+ 	public void KillMe(PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp = false)
++	{
++		var continuation = global::On.Terraria.Player.GetKillMeContinuation();
++		if (continuation == null)
++			terraria_runtime_on_KillMe(damageSource, dmg, hitDirection, pvp);
++		else
++			continuation(this, damageSource, dmg, hitDirection, pvp);
++	}
++
++	internal void terraria_runtime_on_KillMe(global::Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp)
+ 	{
+ 		if (creativeGodMode || dead)
+ 		{
+@@ -44428,7 +44443,16 @@ public class Player : Entity, IFixLoadedData
+ 		}
+ 	}
+ 
+-	private void ItemCheck_MeleeHitPVP(Item sItem, Rectangle itemRectangle, int damage, float knockBack)
++	public void ItemCheck_MeleeHitPVP(Item sItem, Rectangle itemRectangle, int damage, float knockBack)
++	{
++		var continuation = global::On.Terraria.Player.GetItemCheck_MeleeHitPVPContinuation();
++		if (continuation == null)
++			terraria_runtime_on_ItemCheck_MeleeHitPVP(sItem, itemRectangle, damage, knockBack);
++		else
++			continuation(this, sItem, itemRectangle, damage, knockBack);
++	}
++
++	internal void terraria_runtime_on_ItemCheck_MeleeHitPVP(global::Terraria.Item sItem, global::Microsoft.Xna.Framework.Rectangle itemRectangle, int damage, float knockBack)
+ 	{
+ 		if (!hostile)
+ 		{
+diff --git a/base082/Terraria/Projectile.cs b/candidate/Terraria/Projectile.cs
+index 59843e5..885115d 100644
+--- a/base082/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -14573,7 +14573,16 @@ public class Projectile : Entity
+ 		return num;
+ 	}
+ 
+-	private void Damage_PVP(Rectangle projRectangle, float projectileSpecificDamageMultiplier)
++	public void Damage_PVP(Rectangle projRectangle, float projectileSpecificDamageMultiplier)
++	{
++		var continuation = global::On.Terraria.Projectile.GetDamage_PVPContinuation();
++		if (continuation == null)
++			terraria_runtime_on_Damage_PVP(projRectangle, projectileSpecificDamageMultiplier);
++		else
++			continuation(this, projRectangle, projectileSpecificDamageMultiplier);
++	}
++
++	internal void terraria_runtime_on_Damage_PVP(global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier)
+ 	{
+ 		if (damage <= 0 || !Main.player[Main.myPlayer].hostile)
+ 		{
+@@ -78895,7 +78904,16 @@ public class Projectile : Entity
+ 		}
+ 	}
+ 
+-	private void Kill_ExplodeTiles()
++	public void Kill_ExplodeTiles()
++	{
++		var continuation = global::On.Terraria.Projectile.GetKill_ExplodeTilesContinuation();
++		if (continuation == null)
++			terraria_runtime_on_Kill_ExplodeTiles();
++		else
++			continuation(this);
++	}
++
++	internal void terraria_runtime_on_Kill_ExplodeTiles()
+ 	{
+ 		if (owner != Main.myPlayer)
+ 		{
+diff --git a/candidate/TerrariaRuntime/On.Player.082.Source.cs b/candidate/TerrariaRuntime/On.Player.082.Source.cs
+new file mode 100644
+index 0000000..6a3864b
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.Player.082.Source.cs
+@@ -0,0 +1,50 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hooks for native Player boundaries.</summary>
++public static partial class Player
++{
++    public delegate double orig_Hurt(global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable);
++    public delegate double hook_Hurt(orig_Hurt orig, global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_Hurt, hook_Hurt> HurtChain =
++        new(static (global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable) => self.terraria_runtime_on_Hurt(damageSource, Damage, hitDirection, pvp, quiet, Crit, cooldownCounter, dodgeable),
++            static (hook, next) => (global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, int Damage, int hitDirection, bool pvp, bool quiet, bool Crit, int cooldownCounter, bool dodgeable) => hook(next, self, damageSource, Damage, hitDirection, pvp, quiet, Crit, cooldownCounter, dodgeable));
++
++    public static event hook_Hurt Hurt
++    {
++        add => HurtChain.Add(value);
++        remove => HurtChain.Remove(value);
++    }
++
++    internal static orig_Hurt GetHurtContinuation() => HurtChain.Current;
++
++    public delegate void orig_KillMe(global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp);
++    public delegate void hook_KillMe(orig_KillMe orig, global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_KillMe, hook_KillMe> KillMeChain =
++        new(static (global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp) => self.terraria_runtime_on_KillMe(damageSource, dmg, hitDirection, pvp),
++            static (hook, next) => (global::Terraria.Player self, global::Terraria.DataStructures.PlayerDeathReason damageSource, double dmg, int hitDirection, bool pvp) => hook(next, self, damageSource, dmg, hitDirection, pvp));
++
++    public static event hook_KillMe KillMe
++    {
++        add => KillMeChain.Add(value);
++        remove => KillMeChain.Remove(value);
++    }
++
++    internal static orig_KillMe GetKillMeContinuation() => KillMeChain.Current;
++
++    public delegate void orig_ItemCheck_MeleeHitPVP(global::Terraria.Player self, global::Terraria.Item sItem, global::Microsoft.Xna.Framework.Rectangle itemRectangle, int damage, float knockBack);
++    public delegate void hook_ItemCheck_MeleeHitPVP(orig_ItemCheck_MeleeHitPVP orig, global::Terraria.Player self, global::Terraria.Item sItem, global::Microsoft.Xna.Framework.Rectangle itemRectangle, int damage, float knockBack);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_ItemCheck_MeleeHitPVP, hook_ItemCheck_MeleeHitPVP> ItemCheck_MeleeHitPVPChain =
++        new(static (global::Terraria.Player self, global::Terraria.Item sItem, global::Microsoft.Xna.Framework.Rectangle itemRectangle, int damage, float knockBack) => self.terraria_runtime_on_ItemCheck_MeleeHitPVP(sItem, itemRectangle, damage, knockBack),
++            static (hook, next) => (global::Terraria.Player self, global::Terraria.Item sItem, global::Microsoft.Xna.Framework.Rectangle itemRectangle, int damage, float knockBack) => hook(next, self, sItem, itemRectangle, damage, knockBack));
++
++    public static event hook_ItemCheck_MeleeHitPVP ItemCheck_MeleeHitPVP
++    {
++        add => ItemCheck_MeleeHitPVPChain.Add(value);
++        remove => ItemCheck_MeleeHitPVPChain.Remove(value);
++    }
++
++    internal static orig_ItemCheck_MeleeHitPVP GetItemCheck_MeleeHitPVPContinuation() => ItemCheck_MeleeHitPVPChain.Current;
++}
+diff --git a/candidate/TerrariaRuntime/On.Projectile.082.Source.cs b/candidate/TerrariaRuntime/On.Projectile.082.Source.cs
+new file mode 100644
+index 0000000..843e367
+--- /dev/null
++++ b/candidate/TerrariaRuntime/On.Projectile.082.Source.cs
+@@ -0,0 +1,35 @@
++namespace On.Terraria;
++
++/// <summary>Source-level continuation hooks for native Projectile boundaries.</summary>
++public static partial class Projectile
++{
++    public delegate void orig_Damage_PVP(global::Terraria.Projectile self, global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier);
++    public delegate void hook_Damage_PVP(orig_Damage_PVP orig, global::Terraria.Projectile self, global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_Damage_PVP, hook_Damage_PVP> Damage_PVPChain =
++        new(static (global::Terraria.Projectile self, global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier) => self.terraria_runtime_on_Damage_PVP(projRectangle, projectileSpecificDamageMultiplier),
++            static (hook, next) => (global::Terraria.Projectile self, global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier) => hook(next, self, projRectangle, projectileSpecificDamageMultiplier));
++
++    public static event hook_Damage_PVP Damage_PVP
++    {
++        add => Damage_PVPChain.Add(value);
++        remove => Damage_PVPChain.Remove(value);
++    }
++
++    internal static orig_Damage_PVP GetDamage_PVPContinuation() => Damage_PVPChain.Current;
++
++    public delegate void orig_Kill_ExplodeTiles(global::Terraria.Projectile self);
++    public delegate void hook_Kill_ExplodeTiles(orig_Kill_ExplodeTiles orig, global::Terraria.Projectile self);
++
++    private static readonly global::TerrariaRuntime.SourceHookChain<orig_Kill_ExplodeTiles, hook_Kill_ExplodeTiles> Kill_ExplodeTilesChain =
++        new(static (global::Terraria.Projectile self) => self.terraria_runtime_on_Kill_ExplodeTiles(),
++            static (hook, next) => (global::Terraria.Projectile self) => hook(next, self));
++
++    public static event hook_Kill_ExplodeTiles Kill_ExplodeTiles
++    {
++        add => Kill_ExplodeTilesChain.Add(value);
++        remove => Kill_ExplodeTilesChain.Remove(value);
++    }
++
++    internal static orig_Kill_ExplodeTiles GetKill_ExplodeTilesContinuation() => Kill_ExplodeTilesChain.Current;
++}

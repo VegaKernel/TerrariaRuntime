@@ -1,0 +1,52 @@
+diff --git a/Terraria/TileMap.cs b/Terraria/TileMap.cs
+--- a/Terraria/TileMap.cs
++++ b/Terraria/TileMap.cs
+@@ -57,13 +57,16 @@
+     internal readonly short[] FramesX, FramesY;
+     internal readonly byte[] Liquids, Header1, Header2, Header3;
+     private readonly long[] presence;
+-    private readonly object[] writeLocks = new object[256];
++    private readonly object[] writeLocks;
+ 
+     public int Width { get; }
+     public int Height { get; }
+ 
+     public TileMap(int width, int height)
+     {
++        // An exceptional detached one-cell owner needs only one lock.
++        // Normal world maps keep their bounded coordinate stripes.
++        writeLocks = new object[width == 1 && height == 1 ? 1 : 256];
+         Width = width;
+         Height = height;
+         int length = checked(width * height);
+@@ -78,6 +81,15 @@
+         Header3 = new byte[length];
+         presence = new long[(length + 63) / 64];
+         for (int i = 0; i < writeLocks.Length; i++) writeLocks[i] = new object();
++    }
++
++    // Legacy genuine out-of-world results are mutable and independently owned.
++    // This factory is not used for canonical slots or detached value reads.
++    internal static Tile CreateDetached()
++    {
++        var detached = new TileMap(1, 1);
++        detached.InitializeAbsent(0, 0);
++        return detached[0, 0];
+     }
+ 
+     // This replaces the one native lock on an individual tile reference.
+diff --git a/Terraria/Framing.cs b/Terraria/Framing.cs
+--- a/Terraria/Framing.cs
++++ b/Terraria/Framing.cs
+@@ -462,8 +462,8 @@
+ 	{
+ 		if (TryGetTileSafely(i, j, out Tile tile))
+ 			return tile;
+-		// Diagnostic-only build: report the unresolved native call chain.
+-		// This is deliberately not a substitute detached object or sentinel.
+-		throw new System.NotSupportedException($"SOA_DIAGNOSTIC_UNPORTED_DETACHED_TILE: ({i}, {j})");
++		// Preserve the legacy fresh mutable out-of-world result and alias
++		// semantics without a shared sentinel or a second world payload.
++		return TileMap.CreateDetached();
+ 	}
+ }

@@ -1,0 +1,160 @@
+diff --git a/candidate/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs b/candidate/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs
+new file mode 100644
+index 0000000..5ea3327
+--- /dev/null
++++ b/candidate/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs
+@@ -0,0 +1,86 @@
++using System;
++using System.IO;
++using System.Runtime.CompilerServices;
++#if NET11_0_OR_GREATER
++using System.Runtime.InteropServices;
++#endif
++using Terraria;
++
++namespace TerrariaRuntime.SourceOptimizations;
++
++/// <summary>
++/// Experimental native rectangular-grid RLE fast path. It changes neither
++/// tile object identity nor storage ownership, and does not create a second
++/// authoritative tile state. The captured scalars live for one decoded run.
++/// </summary>
++internal static class WorldTileRle
++{
++    internal static bool Enabled
++    {
++        get
++        {
++#if NET11_0_OR_GREATER
++            return Environment.GetEnvironmentVariable("TERRARIARUNTIME_EXPERIMENTAL_RLE_SPAN") == "1";
++#else
++            return false;
++#endif
++        }
++    }
++
++#if NET11_0_OR_GREATER
++    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
++    internal static Span<Tile> GetColumn(Tile[,] grid, int x, int activeHeight)
++    {
++        if ((uint)x >= (uint)grid.GetLength(0) || activeHeight < 0 || activeHeight > grid.GetLength(1))
++            throw new InvalidDataException("World tile column exceeds its backing grid.");
++        return activeHeight == 0 ? Span<Tile>.Empty : MemoryMarshal.CreateSpan(ref grid[x, 0], activeHeight);
++    }
++
++    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
++    internal static void CopyRepeated(Span<Tile> column, int sourceY, int repeat, Tile source)
++    {
++        if ((uint)sourceY >= (uint)column.Length || repeat < 0 || repeat > column.Length - sourceY - 1)
++            throw new InvalidDataException("Repeated world tile run exceeds its column.");
++        if (repeat == 0) return;
++        var payload = new RunPayload(source);
++        foreach (Tile destination in column.Slice(sourceY + 1, repeat))
++            payload.CopyTo(destination);
++    }
++
++    // Nine native fields; this is a detached, 14-byte run-local value
++    // snapshot, never a coordinate proxy or persistent alternate grid.
++    private readonly struct RunPayload
++    {
++        private readonly ushort type, wall, flags;
++        private readonly short frameX, frameY;
++        private readonly byte liquid, header1, header2, header3;
++
++        internal RunPayload(Tile source)
++        {
++            type = source.type;
++            wall = source.wall;
++            flags = source.sTileHeader;
++            frameX = source.frameX;
++            frameY = source.frameY;
++            liquid = source.liquid;
++            header1 = source.bTileHeader;
++            header2 = source.bTileHeader2;
++            header3 = source.bTileHeader3;
++        }
++
++        [MethodImpl(MethodImplOptions.AggressiveInlining)]
++        internal void CopyTo(Tile destination)
++        {
++            destination.type = type;
++            destination.wall = wall;
++            destination.sTileHeader = flags;
++            destination.frameX = frameX;
++            destination.frameY = frameY;
++            destination.liquid = liquid;
++            destination.bTileHeader = header1;
++            destination.bTileHeader2 = header2;
++            destination.bTileHeader3 = header3;
++        }
++    }
++#endif
++}
+diff --git a/original/Terraria.IO/WorldFile.cs b/candidate/Terraria.IO/WorldFile.cs
+index 096a6d8..9796017 100644
+--- a/original/Terraria.IO/WorldFile.cs
++++ b/candidate/Terraria.IO/WorldFile.cs
+@@ -2529,17 +2529,25 @@ public class WorldFile
+ 
+ 	public static void LoadWorldTiles(BinaryReader reader, bool[] importance)
+ 	{
++		bool spanRle = TerrariaRuntime.SourceOptimizations.WorldTileRle.Enabled;
+ 		for (int i = 0; i < Main.maxTilesX; i++)
+ 		{
+ 			float num = (float)i / (float)Main.maxTilesX;
+ 			Main.statusText = Lang.gen[51].Value + " " + (int)((double)num * 100.0 + 1.0) + "%";
++#if NET11_0_OR_GREATER
++			Span<Tile> column = spanRle ? TerrariaRuntime.SourceOptimizations.WorldTileRle.GetColumn(Main.tile, i, Main.maxTilesY) : default;
++#endif
+ 			for (int j = 0; j < Main.maxTilesY; j++)
+ 			{
+ 				int num2 = -1;
+ 				byte b2;
+ 				byte b3;
+ 				byte b = (b2 = (b3 = 0));
++#if NET11_0_OR_GREATER
++				Tile tile = spanRle ? column[j] : Main.tile[i, j];
++#else
+ 				Tile tile = Main.tile[i, j];
++#endif
+ 				byte b4 = reader.ReadByte();
+ 				bool flag = false;
+ 				if ((b4 & 1) == 1)
+@@ -2719,11 +2727,33 @@ public class WorldFile
+ 						WorldGen.tileCounts[num2] += num3 + 1;
+ 					}
+ 				}
+-				while (num3 > 0)
++#if NET11_0_OR_GREATER
++				if (spanRle)
+ 				{
+-					j++;
+-					Main.tile[i, j].CopyFrom(tile);
+-					num3--;
++					if (num3 >= 8)
++					{
++						TerrariaRuntime.SourceOptimizations.WorldTileRle.CopyRepeated(column, j, num3, tile);
++						j += num3;
++					}
++					else
++					{
++						while (num3 > 0)
++						{
++							j++;
++							column[j].CopyFrom(tile);
++							num3--;
++						}
++					}
++				}
++				else
++#endif
++				{
++					while (num3 > 0)
++					{
++						j++;
++						Main.tile[i, j].CopyFrom(tile);
++						num3--;
++					}
+ 				}
+ 			}
+ 		}

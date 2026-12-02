@@ -1,0 +1,12 @@
+diff --git a/base080/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs b/candidate/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs
+--- a/base080/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs
++++ b/candidate/TerrariaRuntime.SourceOptimizations/WorldTileRle.cs
+@@ -20,7 +20,7 @@
+         get
+         {
+ #if NET11_0_OR_GREATER
+-            return Environment.GetEnvironmentVariable("TERRARIARUNTIME_EXPERIMENTAL_RLE_SPAN") == "1";
++            return Environment.GetEnvironmentVariable("TERRARIARUNTIME_EXPERIMENTAL_RLE_SPAN") != "0";
+ #else
+             return false;
+ #endif

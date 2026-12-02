@@ -1,0 +1,262 @@
+diff --git a/before/Terraria.GameContent.UI.States/UIWorldGenDebug.cs b/after/Terraria.GameContent.UI.States/UIWorldGenDebug.cs
+index ce589cf..b712fb6 100644
+--- a/before/Terraria.GameContent.UI.States/UIWorldGenDebug.cs
++++ b/after/Terraria.GameContent.UI.States/UIWorldGenDebug.cs
+@@ -1500,5 +1500,5 @@ public class UIWorldGenDebug : UIState
+ 			sectionStripRect = Rectangle.Intersect(sectionStripRect, tileRectangle);
+ 			bool mapUpdate = false;
+-			FastParallel.For(sectionStripRect.Left, sectionStripRect.Right, delegate(int x1, int x2, object _)
++			TerrariaRuntime.DedicatedFastParallel.For(sectionStripRect.Left, sectionStripRect.Right, delegate(int x1, int x2, object _)
+ 			{
+ 				bool flag2 = false;
+diff --git a/before/Terraria.Graphics.Light/LegacyLighting.cs b/after/Terraria.Graphics.Light/LegacyLighting.cs
+index 61214bd..1501714 100644
+--- a/before/Terraria.Graphics.Light/LegacyLighting.cs
++++ b/after/Terraria.Graphics.Light/LegacyLighting.cs
+@@ -1073,5 +1073,5 @@ public class LegacyLighting : ILightingEngine
+ 				num3 = num4;
+ 			}
+-			FastParallel.For(num3, num4, Mode switch
++			TerrariaRuntime.DedicatedFastParallel.For(num3, num4, Mode switch
+ 			{
+ 				0 => doColors_Mode0_Swipe, 
+diff --git a/before/Terraria.Graphics.Light/LightMap.cs b/after/Terraria.Graphics.Light/LightMap.cs
+index 4afc479..a7d1076 100644
+--- a/before/Terraria.Graphics.Light/LightMap.cs
++++ b/after/Terraria.Graphics.Light/LightMap.cs
+@@ -93,5 +93,5 @@ public class LightMap
+ 	private void BlurPass()
+ 	{
+-		FastParallel.For(0, Width, delegate(int start, int end, object context)
++		TerrariaRuntime.DedicatedFastParallel.For(0, Width, delegate(int start, int end, object context)
+ 		{
+ 			for (int i = start; i < end; i++)
+@@ -101,5 +101,5 @@ public class LightMap
+ 			}
+ 		});
+-		FastParallel.For(0, Height, delegate(int start, int end, object context)
++		TerrariaRuntime.DedicatedFastParallel.For(0, Height, delegate(int start, int end, object context)
+ 		{
+ 			for (int i = start; i < end; i++)
+diff --git a/before/Terraria.Graphics.Light/LightingEngine.cs b/after/Terraria.Graphics.Light/LightingEngine.cs
+index bed62e2..7239f3f 100644
+--- a/before/Terraria.Graphics.Light/LightingEngine.cs
++++ b/after/Terraria.Graphics.Light/LightingEngine.cs
+@@ -264,5 +264,5 @@ public class LightingEngine : ILightingEngine
+ 		area = Rectangle.Intersect(area, value);
+ 		area = Rectangle.Intersect(area, MapHelper.sceneArea);
+-		FastParallel.For(area.Left, area.Right, delegate(int start, int end, object context)
++		TerrariaRuntime.DedicatedFastParallel.For(area.Left, area.Right, delegate(int start, int end, object context)
+ 		{
+ 			for (int i = start; i < end; i++)
+diff --git a/before/Terraria.Graphics.Light/TileLightScanner.cs b/after/Terraria.Graphics.Light/TileLightScanner.cs
+index dd11292..a4ffb46 100644
+--- a/before/Terraria.Graphics.Light/TileLightScanner.cs
++++ b/after/Terraria.Graphics.Light/TileLightScanner.cs
+@@ -18,5 +18,5 @@ public class TileLightScanner
+ 	{
+ 		_drawInvisibleWalls = options.DrawInvisibleWalls;
+-		FastParallel.For(area.Left, area.Right, delegate(int start, int end, object context)
++		TerrariaRuntime.DedicatedFastParallel.For(area.Left, area.Right, delegate(int start, int end, object context)
+ 		{
+ 			for (int i = start; i < end; i++)
+diff --git a/before/Terraria.Testing/StateSnapshot.cs b/after/Terraria.Testing/StateSnapshot.cs
+index 6ec2c15..8edc192 100644
+--- a/before/Terraria.Testing/StateSnapshot.cs
++++ b/after/Terraria.Testing/StateSnapshot.cs
+@@ -60,5 +60,5 @@ public class StateSnapshot
+ 		{
+ 			TileData[] data = new TileData[Main.maxTilesX * Main.maxTilesY];
+-			FastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
++			TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 			{
+ 				BackupRange(x0, x1, data);
+@@ -90,5 +90,5 @@ public class StateSnapshot
+ 		{
+ 			TileData[] data = (TileData[])clone;
+-			FastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
++			TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 			{
+ 				RestoreRange(x0, x1, data);
+diff --git a/before/Terraria.Utilities/TileSnapshot.cs b/after/Terraria.Utilities/TileSnapshot.cs
+index 64f311d..60d2430 100644
+--- a/before/Terraria.Utilities/TileSnapshot.cs
++++ b/after/Terraria.Utilities/TileSnapshot.cs
+@@ -246,5 +246,5 @@ public static class TileSnapshot
+ 	{
+ 		Array.Resize(ref _tiles, Main.maxTilesX * Main.maxTilesY);
+-		FastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
++		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+ 			Tile[,] tile = Main.tile;
+@@ -341,5 +341,5 @@ public static class TileSnapshot
+ 	private static void RestoreTiles()
+ 	{
+-		FastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
++		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+ 			TileStruct[] tiles = _tiles;
+@@ -412,5 +412,5 @@ public static class TileSnapshot
+ 	{
+ 		Array.Resize(ref _tiles, Main.maxTilesX * Main.maxTilesY);
+-		FastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
++		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+ 			Tile[,] tile = Main.tile;
+diff --git a/before/Terraria.WorldBuilding/WorldGenerator.cs b/after/Terraria.WorldBuilding/WorldGenerator.cs
+index b0fd120..dfd44e7 100644
+--- a/before/Terraria.WorldBuilding/WorldGenerator.cs
++++ b/after/Terraria.WorldBuilding/WorldGenerator.cs
+@@ -521,5 +521,5 @@ public class WorldGenerator
+ 		_hashTime.Start();
+ 		uint[] line_hashes = new uint[Main.maxTilesX];
+-		FastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
++		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+ 			Tile[,] tile = Main.tile;
+diff --git a/after/TerrariaRuntime/DedicatedFastParallel.cs b/after/TerrariaRuntime/DedicatedFastParallel.cs
+new file mode 100644
+index 0000000..127389c
+--- /dev/null
++++ b/after/TerrariaRuntime/DedicatedFastParallel.cs
+@@ -0,0 +1,140 @@
++#nullable enable
++using System;
++using System.Runtime.ExceptionServices;
++using System.Threading;
++using ReLogic.Threading;
++
++namespace TerrariaRuntime
++{
++    /// <summary>
++    /// Server-side alternative to native FastParallel's priority escalation and spin barrier.
++    /// Uses the same contiguous partitions and retains calling-thread execution of the first range.
++    /// </summary>
++    internal static class DedicatedFastParallel
++    {
++        internal static readonly bool Enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_FASTPARALLEL_WAIT") == "1";
++
++        // ReLogic remains a pinned external assembly in the source candidate.
++        // Route only the Terraria source call sites; opt-out invokes its original API.
++        internal static void For(int fromInclusive, int toExclusive, ParallelForAction action, object? context = null)
++        {
++            if (!Enabled)
++            {
++                FastParallel.For(fromInclusive, toExclusive, action, context);
++                return;
++            }
++            Run(fromInclusive, toExclusive, action, context, FastParallel.ForceTasksOnCallingThread);
++        }
++
++        internal static void Run(int fromInclusive, int toExclusive, ParallelForAction action, object? context, bool callingThreadOnly)
++        {
++            long span = (long)toExclusive - fromInclusive;
++            if (span == 0) return;
++            if (span < 0 || span > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(toExclusive));
++            ArgumentNullException.ThrowIfNull(action);
++
++            int count = (int)span;
++            int ranges = callingThreadOnly ? 1 : Math.Min(Math.Max(Environment.ProcessorCount - 1, 1), count);
++            if (ranges == 1)
++            {
++                action(fromInclusive, toExclusive, context);
++                return;
++            }
++
++            var batch = new Batch(action, context, ranges);
++            int size = count / ranges;
++            int remainder = count % ranges;
++            int end = toExclusive;
++            // Same range boundaries as the original engine. Queue higher ranges
++            // first; the lowest range is still evaluated by the calling thread.
++            for (int i = ranges - 1; i > 0; --i)
++            {
++                int start = end - size - (i < remainder ? 1 : 0);
++                var range = new Range(batch, start, end);
++                try
++                {
++                    if (!ThreadPool.QueueUserWorkItem(static item => item.Invoke(), range, preferLocal: false))
++                        range.Invoke();
++                }
++                catch (Exception error)
++                {
++                    // The work item was not queued. Retire its slot as failed;
++                    // still join every already-queued item before propagating.
++                    batch.Record(error);
++                    batch.Complete();
++                }
++                end = start;
++            }
++
++            new Range(batch, fromInclusive, end).Invoke();
++            batch.Join();
++        }
++
++        private readonly struct Range(Batch batch, int start, int end)
++        {
++            internal void Invoke()
++            {
++                try { batch.Action(start, end, batch.Context); }
++                catch (Exception error) { batch.Record(error); }
++                finally { batch.Complete(); }
++            }
++        }
++
++        private sealed class Batch(ParallelForAction action, object? context, int count)
++        {
++            private readonly object gate = new();
++            private int pending = count;
++            private ExceptionDispatchInfo? failure;
++            internal readonly ParallelForAction Action = action;
++            internal readonly object? Context = context;
++
++            internal void Record(Exception error) =>
++                Interlocked.CompareExchange(ref failure, ExceptionDispatchInfo.Capture(error), null);
++
++            internal void Complete()
++            {
++                if (Interlocked.Decrement(ref pending) == 0)
++                {
++                    lock (gate) Monitor.Pulse(gate);
++                }
++            }
++
++            internal void Join()
++            {
++                bool reported = false;
++                // Only the waiter and the final worker acquire this lock. The
++                // predicate and pulse share the gate, so completion before
++                // Monitor.Wait is not a lost wake-up.
++                while (true)
++                {
++                    bool timedOut;
++                    lock (gate)
++                    {
++                        if (Volatile.Read(ref pending) == 0) break;
++                        try { timedOut = !Monitor.Wait(gate, 10_000); }
++                        catch (ThreadInterruptedException error)
++                        {
++                            // The barrier still owns in-flight ranges even if the caller is interrupted.
++                            Record(error);
++                            timedOut = false;
++                        }
++                    }
++                    if (timedOut && !reported && Volatile.Read(ref pending) != 0)
++                    {
++                        reported = true;
++                        // Do not abandon still-running ranges: they may own
++                        // mutable tiles. A timeout is diagnosis, not permission
++                        // to return to the engine before the barrier is reached.
++                        try
++                        {
++                            ThreadPool.GetAvailableThreads(out int available, out _);
++                            Console.Error.WriteLine($"TerrariaRuntime FastParallel is still waiting: ranges={Volatile.Read(ref pending)}, pool_pending={ThreadPool.PendingWorkItemCount}, pool_available={available}.");
++                        }
++                        catch (Exception) { /* Diagnostics cannot release the barrier. */ }
++                    }
++                }
++                failure?.Throw();
++            }
++        }
++    }
++}

@@ -1,0 +1,40 @@
+diff --git a/original/Terraria.IO/WorldFile.cs b/candidate/Terraria.IO/WorldFile.cs
+--- a/original/Terraria.IO/WorldFile.cs
++++ b/candidate/Terraria.IO/WorldFile.cs
+@@ -936,8 +936,7 @@
+ 			{
+ 				SaveWorld_Version2(writer);
+ 			}
+-			array = memoryStream.ToArray();
+-			num = array.Length;
++			array = TerrariaRuntime.WorldSaveBuffer.Extract(memoryStream, useCloudSaving, out num);
+ 		}
+ 		byte[] array2 = null;
+ 		if (FileUtilities.Exists(Main.worldPathName, useCloudSaving))
+diff --git a/candidate/TerrariaRuntime/WorldSaveBuffer.cs b/candidate/TerrariaRuntime/WorldSaveBuffer.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/WorldSaveBuffer.cs
+@@ -0,0 +1,22 @@
++using System.IO;
++
++namespace TerrariaRuntime
++{
++    internal static class WorldSaveBuffer
++    {
++        internal static byte[] Extract(MemoryStream stream, bool useCloudSaving, out int count)
++        {
++            // BinaryWriter has already disposed the stream. TryGetBuffer remains valid after
++            // disposal; Count is the written length rather than the backing array's capacity.
++            // The native cloud path retains its original exact-array behavior.
++            if (!useCloudSaving && stream.TryGetBuffer(out var segment) && segment.Offset == 0 && segment.Array is { } bytes)
++            {
++                count = segment.Count;
++                return bytes;
++            }
++            var copy = stream.ToArray();
++            count = copy.Length;
++            return copy;
++        }
++    }
++}

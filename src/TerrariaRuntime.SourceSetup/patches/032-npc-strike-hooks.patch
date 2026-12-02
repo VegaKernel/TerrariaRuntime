@@ -1,0 +1,202 @@
+diff --git a/base032/Terraria/NPC.cs b/candidate/Terraria/NPC.cs
+index 179b14f..f2b97a7 100644
+--- a/base032/Terraria/NPC.cs
++++ b/candidate/Terraria/NPC.cs
+@@ -81931,7 +81931,23 @@ public class NPC : Entity
+ 		return StrikeNPC(Damage, knockBack, hitDirection, crit: false, fromNet: false, 255);
+ 	}
+ 
+-	public int StrikeNPC(int Damage, float knockBack, int hitDirection, bool crit = false, bool fromNet = false, int owner = -1)
++	// Keep the original six-argument CLR signature for the source baseline verifier.
++	public int StrikeNPC(int Damage, float knockBack, int hitDirection, bool crit, bool fromNet, int owner) =>
++		StrikeNPC(Damage, knockBack, hitDirection, crit, fromNet, owner, entity: null);
++
++	public int StrikeNPC(int Damage, float knockBack, int hitDirection, bool crit = false, bool fromNet = false, int owner = -1, Entity entity = null)
++	{
++		var subscribers = global::HookEvents.Terraria.NPC.GetStrikeNPCSubscriberSnapshot();
++		if (subscribers == null)
++			return terraria_runtime_hook_StrikeNPC(Damage, knockBack, hitDirection, crit, fromNet, owner, entity);
++		var args = global::HookEvents.Terraria.NPC.InvokeStrikeNPCWithSubscribers(this, terraria_runtime_hook_StrikeNPC,
++			Damage, knockBack, hitDirection, crit, fromNet, owner, entity, subscribers);
++		return args.ContinueExecution
++			? terraria_runtime_hook_StrikeNPC(args.Damage, args.knockBack, args.hitDirection, args.crit, args.fromNet, args.owner, args.entity)
++			: args.HookReturnValue;
++	}
++
++	public int terraria_runtime_hook_StrikeNPC(int Damage, float knockBack, int hitDirection, bool crit = false, bool fromNet = false, int owner = -1, Entity entity = null)
+ 	{
+ 		if (owner < 0)
+ 		{
+@@ -81967,14 +81983,16 @@ public class NPC : Entity
+ 				}
+ 			}
+ 		}
++		int damage;
+ 		try
+ 		{
+-			return StrikeNPC_Inner(Damage, knockBack, hitDirection, crit, fromNet, owner);
++			damage = StrikeNPC_Inner(Damage, knockBack, hitDirection, crit, fromNet, owner);
+ 		}
+ 		finally
+ 		{
+ 			_currentStrikePendingDamage = null;
+ 		}
++		return TerrariaRuntime.Hooks.NPC.NotifyStrikeCompletedWithSource(damage, this, Damage, crit, entity);
+ 	}
+ 
+ 	private int StrikeNPC_Inner(int Damage, float knockBack, int hitDirection, bool crit = false, bool fromNet = false, int owner = -1)
+diff --git a/base032/Terraria/Player.cs b/candidate/Terraria/Player.cs
+index 33e807d..2b9bb5a 100644
+--- a/base032/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -20605,7 +20605,7 @@ public class Player : Entity, IFixLoadedData
+ 		damage += npc.checkArmorPenetration(GetArmorPenetration(melee: false), 0f);
+ 		NPCKillAttempt attempt = new NPCKillAttempt(npc);
+ 		NPCDamageTracker.SetSourceForNextHit(npc, hitSource);
+-		int dmg = npc.StrikeNPC(damage, knockback, direction, crit, fromNet: false, whoAmI);
++		int dmg = npc.StrikeNPC(damage, knockback, direction, crit, fromNet: false, whoAmI, entity: this);
+ 		if (accDreamCatcher)
+ 		{
+ 			addDPS(dmg);
+@@ -44776,7 +44776,7 @@ public class Player : Entity, IFixLoadedData
+ 			num3 += nPC.checkArmorPenetration(GetArmorPenetration(sItem.melee), armorPenetrationPercent);
+ 			NPCKillAttempt attempt = new NPCKillAttempt(nPC);
+ 			NPCDamageTracker.SetSourceForNextHit(nPC, PlayerNPCHitSource.FromItem(sItem.type));
+-			int num4 = nPC.StrikeNPC(num3, knockBack, direction, crit, fromNet: false, whoAmI);
++			int num4 = nPC.StrikeNPC(num3, knockBack, direction, crit, fromNet: false, whoAmI, entity: this);
+ 			ApplyNPCOnHitEffects(sItem, itemRectangle, damage, knockBack, nPC, num3, num4);
+ 			int num5 = BannerSystem.NPCtoBanner(nPC.BannerID());
+ 			if (num5 >= 0)
+diff --git a/base032/Terraria/Projectile.cs b/candidate/Terraria/Projectile.cs
+index 5847e12..927d859 100644
+--- a/base032/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -13631,7 +13631,7 @@ public class Projectile : Entity
+ 		NPCDamageTracker.SetSourceForNextHit(targetNPC, PlayerNPCHitSource.FromProjectile(type));
+ 		Invariant.Assert(Main.netMode == 0 || owner == Main.myPlayer, "Cannot simulate someone else's projectile dealing damage. ({0})", this);
+ 		Invariant.Assert(Main.netMode != 1 || ownedBySomeone, "Must be ownedBySomeone to do damage on client. ({0})", this);
+-		int num38 = targetNPC.StrikeNPC(dmg, num5, num37, crit, fromNet: false, ownedBySomeone ? owner : 255);
++		int num38 = targetNPC.StrikeNPC(dmg, num5, num37, crit, fromNet: false, ownedBySomeone ? owner : 255, entity: this);
+ 		if (ownedBySomeone && attempt.DidNPCDie())
+ 		{
+ 			Main.player[owner].OnKillNPC(ref attempt, this);
+diff --git a/candidate/TerrariaRuntime/HookEvents.NPC.Strike.cs b/candidate/TerrariaRuntime/HookEvents.NPC.Strike.cs
+new file mode 100644
+index 0000000..8bbb790
+--- /dev/null
++++ b/candidate/TerrariaRuntime/HookEvents.NPC.Strike.cs
+@@ -0,0 +1,64 @@
++/*
++Copyright (C) 2024 SignatureBeef
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++using NativeNpc = global::Terraria.NPC;
++using Entity = global::Terraria.Entity;
++
++namespace HookEvents.Terraria;
++
++public static partial class NPC
++{
++    public class StrikeNPCEventArgs
++    {
++        public delegate int OriginalMethodDelegate(int Damage, float knockBack, int hitDirection, bool crit,
++            bool fromNet, int owner, Entity entity);
++
++        public int HookReturnValue;
++        public int Damage;
++        public float knockBack;
++        public int hitDirection;
++        public bool crit, fromNet;
++        public int owner;
++        public Entity entity;
++        public bool ContinueExecution = true;
++        public OriginalMethodDelegate OriginalMethod;
++    }
++
++    public static event HookEvents.HookDelegate<NativeNpc, StrikeNPCEventArgs> StrikeNPC;
++
++    internal static HookEvents.HookDelegate<NativeNpc, StrikeNPCEventArgs> GetStrikeNPCSubscriberSnapshot() => StrikeNPC;
++
++    public static StrikeNPCEventArgs InvokeStrikeNPC(NativeNpc instanceAsSender,
++        StrikeNPCEventArgs.OriginalMethodDelegate originalMethod, int Damage, float knockBack, int hitDirection,
++        bool crit, bool fromNet, int owner, Entity entity) =>
++        InvokeStrikeNPCWithSubscribers(instanceAsSender, originalMethod, Damage, knockBack, hitDirection,
++            crit, fromNet, owner, entity, StrikeNPC);
++
++    internal static StrikeNPCEventArgs InvokeStrikeNPCWithSubscribers(NativeNpc sender,
++        StrikeNPCEventArgs.OriginalMethodDelegate originalMethod, int Damage, float knockBack, int hitDirection,
++        bool crit, bool fromNet, int owner, Entity entity, HookEvents.HookDelegate<NativeNpc, StrikeNPCEventArgs> subscriberSnapshot)
++    {
++        var args = new StrikeNPCEventArgs
++        {
++            OriginalMethod = originalMethod, Damage = Damage, knockBack = knockBack, hitDirection = hitDirection,
++            crit = crit, fromNet = fromNet, owner = owner, entity = entity
++        };
++        subscriberSnapshot?.Invoke(sender, args);
++        return args;
++    }
++}
+diff --git a/candidate/TerrariaRuntime/Hooks.NPC.StrikeCompleted.cs b/candidate/TerrariaRuntime/Hooks.NPC.StrikeCompleted.cs
+new file mode 100644
+index 0000000..06b4678
+--- /dev/null
++++ b/candidate/TerrariaRuntime/Hooks.NPC.StrikeCompleted.cs
+@@ -0,0 +1,44 @@
++using System;
++using NativeNpc = global::Terraria.NPC;
++using Entity = global::Terraria.Entity;
++
++namespace TerrariaRuntime;
++
++public static partial class Hooks
++{
++    public static partial class NPC
++    {
++        /// <summary>After native StrikeNPC's successful completion. Damage is the native return value, not a life-delta claim.</summary>
++        public static event Action<NativeNpc, int, int, bool> StrikeCompleted;
++
++        /// <summary>Observed native caller context, not proof of attacker identity. Null means unknown.</summary>
++        public static event Action<NativeNpc, int, int, bool, Entity> StrikeCompletedWithSource;
++
++        public static int NotifyStrikeCompletedWithSource(int damage, NativeNpc npc, int requestedDamage, bool critical, Entity source)
++        {
++            if (damage <= 0) return damage;
++            var observers = StrikeCompletedWithSource;
++            if (observers != null)
++            {
++                foreach (var observer in Delegate.EnumerateInvocationList(observers))
++                {
++                    try { observer(npc, damage, requestedDamage, critical, source); }
++                    catch (Exception) { /* Keep notification faults isolated from native damage and other observers. */ }
++                }
++            }
++            return NotifyStrikeCompleted(damage, npc, requestedDamage, critical);
++        }
++
++        public static int NotifyStrikeCompleted(int damage, NativeNpc npc, int requestedDamage, bool critical)
++        {
++            var observers = StrikeCompleted;
++            if (damage <= 0 || observers == null) return damage;
++            foreach (var observer in Delegate.EnumerateInvocationList(observers))
++            {
++                try { observer(npc, damage, requestedDamage, critical); }
++                catch (Exception) { /* A completed native strike cannot be undone by an observer. */ }
++            }
++            return damage;
++        }
++    }
++}

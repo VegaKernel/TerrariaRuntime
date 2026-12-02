@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(TerrariaRuntimeTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ICSharpCode.Decompiler" Version="9.1.0.7988" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Reuse the existing server-only desktop compatibility definitions, but
+         never compile or include the IL relinking script in a source candidate. -->
+    <EmbeddedResource Include="../TerrariaRuntime.Scripts/Shims/System.Windows.Forms/*.cs"
+                      Exclude="../TerrariaRuntime.Scripts/Shims/System.Windows.Forms/Redirect.Server.cs"
+                      LogicalName="SourceSetup.Compatibility.%(Filename)%(Extension)" />
+    <Compile Remove="compatibility/*.cs" />
+    <EmbeddedResource Include="compatibility/*.cs" LogicalName="SourceSetup.Compatibility.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

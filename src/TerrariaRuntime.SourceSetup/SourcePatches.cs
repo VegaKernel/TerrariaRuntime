@@ -1,0 +1,69 @@
+using System.Text;
+
+namespace TerrariaRuntime.SourceSetup;
+
+internal static class SourcePatches
+{
+    private static string Git => Environment.GetEnvironmentVariable("TERRARIARUNTIME_GIT") ?? "git";
+
+    public static async Task ApplyAsync(SourceWorkspace workspace, string patch, CancellationToken token)
+    {
+        string absolute = Path.GetFullPath(patch);
+        // When a workspace lives below the real TerrariaRuntime checkout, Git
+        // otherwise discovers that checkout and can silently skip every hunk.
+        // An empty, local Git context anchors the worktree at candidate/ only.
+        string context = Path.Combine(workspace.Root, ".patch-context");
+        if (!Directory.Exists(context))
+        {
+            var initialized = await LocalProcess.RunAsync(Git, workspace.Root,
+                ["init", "--bare", "--quiet", context], token);
+            if (initialized.Code != 0) throw new IOException("Could not initialize local patch context.");
+        }
+        // The generated patch paths have a/original and b/candidate prefixes.
+        // Git checks every path and hunk before applying; no fuzz or unsafe paths.
+        foreach (bool check in new[] { true, false })
+        {
+            string[] prefix = ["--git-dir=" + context, "--work-tree=" + workspace.Candidate,
+                "-c", "core.autocrlf=false", "apply"];
+            string[] args = check ? [.. prefix, "--check", "-p2", "--whitespace=nowarn", absolute] :
+                [.. prefix, "-p2", "--whitespace=nowarn", absolute];
+            var result = await LocalProcess.RunAsync(Git, workspace.Candidate, args, token);
+            if (result.Code != 0) throw new IOException("Patch failed to apply cleanly.");
+        }
+    }
+
+    public static async Task DiffAsync(SourceWorkspace workspace, string patch, CancellationToken token)
+    {
+        var paths = GetSourcePaths(workspace.Original).Union(GetSourcePaths(workspace.Candidate), StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal);
+        string target = Path.GetFullPath(patch);
+        var text = new StringBuilder();
+
+        foreach (string path in paths)
+        {
+            token.ThrowIfCancellationRequested();
+            string original = "original/" + path.Replace(Path.DirectorySeparatorChar, '/');
+            string candidate = "candidate/" + path.Replace(Path.DirectorySeparatorChar, '/');
+            string left = Path.Combine(workspace.Root, original);
+            string right = Path.Combine(workspace.Root, candidate);
+            bool hasLeft = File.Exists(left), hasRight = File.Exists(right);
+            if (hasLeft && hasRight && File.ReadAllBytes(left).AsSpan().SequenceEqual(File.ReadAllBytes(right))) continue;
+
+            var result = await LocalProcess.RunAsync(Git, workspace.Root,
+                ["-c", "core.autocrlf=false", "diff", "--no-index", "--no-ext-diff", "--no-color",
+                    "--abbrev=7", "--src-prefix=a/", "--dst-prefix=b/", "--no-renames", "--diff-algorithm=myers",
+                    "--unified=3", "--indent-heuristic", "--", hasLeft ? original : "/dev/null", hasRight ? candidate : "/dev/null"],
+                token, capture: true);
+            if (result.Code is not (0 or 1)) throw new IOException("Could not generate source patch: " + path);
+            text.Append(result.Output);
+        }
+        using var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        writer.Write(text.ToString().ReplaceLineEndings("\n"));
+    }
+
+    private static IEnumerable<string> GetSourcePaths(string root) => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        .Select(file => Path.GetRelativePath(root, file)).Where(path =>
+            Path.GetExtension(path) is ".cs" or ".csproj" &&
+            !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"));
+}

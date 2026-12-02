@@ -1,0 +1,342 @@
+diff --git a/original/Terraria/Netplay.cs b/candidate/Terraria/Netplay.cs
+--- a/original/Terraria/Netplay.cs
++++ b/candidate/Terraria/Netplay.cs
+@@ -96,7 +96,7 @@
+ 
+ 	public static bool UseUPNP = true;
+ 
+-	public static bool UseGNS = true;
++	public static bool UseGNS = false;
+ 
+ 	public static bool SaveOnServerExit = true;
+ 
+@@ -151,6 +151,8 @@
+ 
+ 	private static void UpdateServerInMainThread()
+ 	{
++		if (TerrariaRuntime.Hooks.Netplay.TryInvokeServerPacketPass())
++			return;
+ 		for (int i = 0; i < 256; i++)
+ 		{
+ 			NetMessage.CheckBytes(i);
+@@ -240,7 +242,7 @@
+ 
+ 	private static void OnConnectionAccepted(ISocket client)
+ 	{
+-		_pendingConnections.Enqueue(client);
++		TerrariaRuntime.Hooks.Netplay.EnqueueServerConnection(_pendingConnections, client);
+ 	}
+ 
+ 	private static void ProcessPendingConnections()
+@@ -337,7 +339,7 @@
+ 			Clients[i].Id = i;
+ 			Clients[i].ReadBuffer = new byte[1024];
+ 		}
+-		TcpListener = new TcpSocket();
++		TcpListener = TerrariaRuntime.Hooks.Netplay.InvokeCreateServerTcpListener();
+ 		if (UseGNS)
+ 		{
+ 			GNS_API.Startup();
+@@ -669,7 +671,7 @@
+ 				if (Platform.IsOSX && flag)
+ 				{
+ 					DirectTCPSocket.Close();
+-					DirectTCPSocket = new TcpSocket();
++					DirectTCPSocket = TerrariaRuntime.Hooks.Netplay.InvokeCreateTcpListener();
+ 				}
+ 			}
+ 		}
+@@ -908,7 +910,7 @@
+ 			GNS_API.Startup();
+ 		}
+ 		DirectConnectionAddress = null;
+-		Connection.Socket = new TcpSocket();
++		Connection.Socket = TerrariaRuntime.Hooks.Netplay.InvokeCreateTcpListener();
+ 		DirectConnectionAddress = new TcpAddress(ServerIP, ListenPort);
+ 		ClientLoopSetup(DirectConnectionAddress);
+ 		DirectMode = DirectConnectionMode.None;
+diff --git a/original/Terraria/RemoteClient.cs b/candidate/Terraria/RemoteClient.cs
+--- a/original/Terraria/RemoteClient.cs
++++ b/candidate/Terraria/RemoteClient.cs
+@@ -1,3 +1,4 @@
++using System.Collections.Generic;
+ using System;
+ using System.Threading;
+ using Microsoft.Xna.Framework;
+@@ -56,7 +57,10 @@
+ 
+ 	public float SpamWaterMax = 50f;
+ 
+-	private volatile bool _isReading;
++	public volatile bool _isReading;
++
++	public Dictionary<string, object> Data { get; set; } = new Dictionary<string, object>();
++	public string ClientUUID { get; set; }
+ 
+ 	public ISocket Socket { get; private set; }
+ 
+@@ -239,6 +243,7 @@
+ 		Socket = socket;
+ 		ConnStatus connStatus = (ConnStatus)Interlocked.CompareExchange(ref _status, 1, 0);
+ 		Invariant.Assert(connStatus == ConnStatus.Free, "Activated client slot {0} in state {1}", Id, connStatus);
++		TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionActivated(this, socket);
+ 	}
+ 
+ 	public void RequestTermination(string reason)
+@@ -254,6 +259,10 @@
+ 
+ 	public void Reset()
+ 	{
++		ISocket oldSocket = Socket;
++		TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosing(this);
++		Data.Clear();
++		ClientUUID = null;
+ 		if (Socket != null)
+ 		{
+ 			Socket.Close();
+@@ -277,6 +286,7 @@
+ 		SpamClear();
+ 		NetMessage.buffer[Id].Reset();
+ 		Interlocked.Exchange(ref _status, 0);
++		TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosed(this, oldSocket);
+ 	}
+ 
+ 	public void ServerWriteCallBack(object state)
+diff --git a/original/Terraria/RemoteServer.cs b/candidate/Terraria/RemoteServer.cs
+--- a/original/Terraria/RemoteServer.cs
++++ b/candidate/Terraria/RemoteServer.cs
+@@ -6,7 +6,7 @@
+ 
+ public class RemoteServer
+ {
+-	public ISocket Socket = new TcpSocket();
++	public ISocket Socket = TerrariaRuntime.Hooks.Netplay.InvokeCreateTcpListener();
+ 
+ 	public bool IsActive;
+ 
+diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuffer.cs
+--- a/original/Terraria/MessageBuffer.cs
++++ b/candidate/Terraria/MessageBuffer.cs
+@@ -490,6 +490,7 @@
+ 				if (Netplay.Clients[whoAmI].State == 1)
+ 				{
+ 					Netplay.Clients[whoAmI].State = 2;
++					TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerBeforeWorldData(whoAmI);
+ 				}
+ 				NetMessage.TrySendData(7, whoAmI);
+ 				Main.SyncAnInvasion(whoAmI);
+@@ -977,6 +978,7 @@
+ 			if (Netplay.Clients[whoAmI].State == 3)
+ 			{
+ 				Netplay.Clients[whoAmI].State = 10;
++				TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(whoAmI);
+ 				NetMessage.buffer[whoAmI].broadcast = true;
+ 				NetMessage.SyncConnectedPlayer(whoAmI);
+ 				bool flag17 = Netplay.DoesPlayerSlotCountAsAHost(whoAmI);
+@@ -3125,7 +3127,7 @@
+ 			break;
+ 		}
+ 		case 68:
+-			reader.ReadString();
++			TerrariaRuntime.Hooks.MessageBuffer.InvokeClientUUIDReceived(this, reader, start, length, ref messageType);
+ 			break;
+ 		case 69:
+ 		{
+diff --git a/candidate/TerrariaRuntime/ServerConnectionHooks.cs b/candidate/TerrariaRuntime/ServerConnectionHooks.cs
+new file mode 100644
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ServerConnectionHooks.cs
+@@ -0,0 +1,193 @@
++/*
++Copyright (C) 2020 DeathCradle
++
++This file is part of Open Terraria API v3 (OTAPI)
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation, either version 3 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with this program. If not, see <http://www.gnu.org/licenses/>.
++*/
++
++using System;
++using System.Collections.Concurrent;
++using Terraria.Net.Sockets;
++
++namespace TerrariaRuntime
++{
++    public static partial class Hooks
++    {
++        public static partial class Netplay
++        {
++            public static int ServerPendingConnectionLimit { get; set; }
++            public static Func<ISocket, bool> ServerConnectionAdmission { get; set; }
++            public static event Action<int, ISocket> ServerConnectionActivated;
++            public static event Action<int, ISocket> ServerConnectionClosed;
++            /// <summary>Notifies once on the initial world-data transition, before sending the world's information.</summary>
++            public static event Action<int, ISocket> ServerPlayerBeforeWorldData;
++            /// <summary>Notifies after the server's initial connected-state transition, before initial player sync.</summary>
++            public static event Action<int, ISocket> ServerPlayerEnteringWorld;
++
++            public static void EnqueueServerConnection(ConcurrentQueue<ISocket> queue, ISocket socket)
++            {
++                var admission = ServerConnectionAdmission;
++                int limit = ServerPendingConnectionLimit;
++                if (admission is null && limit <= 0)
++                {
++                    queue.Enqueue(socket);
++                    return;
++                }
++                if (admission is null || admission(socket))
++                {
++                    lock (queue)
++                    {
++                        if (limit <= 0 || queue.Count < limit)
++                        {
++                            queue.Enqueue(socket);
++                            return;
++                        }
++                    }
++                }
++                socket.Close();
++            }
++
++            public static void NotifyServerConnectionActivated(global::Terraria.RemoteClient client, ISocket socket)
++            {
++                if (global::Terraria.Main.dedServ)
++                    ServerConnectionActivated?.Invoke(client.Id, socket);
++            }
++
++            public static ISocket GetServerConnectionSocket(global::Terraria.RemoteClient client) => client.Socket;
++
++            public static void NotifyServerPlayerBeforeWorldData(int slot)
++            {
++                if (global::Terraria.Main.dedServ && global::Terraria.Main.netMode == 2
++                    && (uint)slot < (uint)global::Terraria.Netplay.Clients.Length
++                    && global::Terraria.Netplay.Clients[slot] is { State: 2, Socket: { } socket })
++                    NotifyLifecycle(ServerPlayerBeforeWorldData, slot, socket);
++            }
++
++            public static void NotifyServerPlayerEnteringWorld(int slot)
++            {
++                if (global::Terraria.Main.dedServ && global::Terraria.Main.netMode == 2
++                    && (uint)slot < (uint)global::Terraria.Netplay.Clients.Length
++                    && global::Terraria.Netplay.Clients[slot] is { State: 10, Socket: { } socket })
++                    NotifyLifecycle(ServerPlayerEnteringWorld, slot, socket);
++            }
++
++            // Observers cannot interrupt vanilla's transition/cleanup. These
++            // notifications are not vetoes; failures belong to the host policy.
++            static void NotifyLifecycle(Action<int, ISocket> subscribers, int slot, ISocket socket)
++            {
++                if (subscribers is null)
++                    return;
++                foreach (Action<int, ISocket> subscriber in subscribers.GetInvocationList())
++                {
++                    try { subscriber(slot, socket); }
++                    catch (Exception ex) { Console.Error.WriteLine($"TerrariaRuntime lifecycle observer failed: {ex}"); }
++                }
++            }
++
++            public static void NotifyServerConnectionClosed(global::Terraria.RemoteClient client, ISocket socket)
++            {
++                if (global::Terraria.Main.dedServ && socket is not null)
++                ServerConnectionClosed?.Invoke(client.Id, socket);
++            }
++
++            public static Func<ISocket> ServerTcpListenerFactory { get; set; }
++            public static Action ServerPacketPass { get; set; }
++
++            public static ISocket InvokeCreateServerTcpListener() =>
++                ServerTcpListenerFactory?.Invoke() ?? InvokeCreateTcpListener();
++
++            public static bool TryInvokeServerPacketPass()
++            {
++                var replacement = ServerPacketPass;
++                if (replacement is null)
++                    return false;
++                replacement();
++                return true;
++            }
++
++            public class CreateTcpListenerEventArgs : EventArgs
++            {
++                public ISocket Result { get; set; }
++            }
++            public static event EventHandler<CreateTcpListenerEventArgs> CreateTcpListener;
++
++            public static ISocket InvokeCreateTcpListener()
++            {
++                var args = new CreateTcpListenerEventArgs();
++                CreateTcpListener?.Invoke(null, args);
++                return args.Result ?? new TcpSocket();
++            }
++
++            /// <summary>Notifies before Reset clears the old socket, character and connection metadata.</summary>
++            public static event Action<int, Terraria.Net.Sockets.ISocket> ServerConnectionClosing;
++
++            public static void NotifyServerConnectionClosing(global::Terraria.RemoteClient client)
++            {
++                var subscribers = ServerConnectionClosing;
++                if (!global::Terraria.Main.dedServ || subscribers is null || client.Socket is not { } socket)
++                    return;
++                // Disconnect cleanup must continue if an observer fails.
++                foreach (Action<int, Terraria.Net.Sockets.ISocket> subscriber in subscribers.GetInvocationList())
++                {
++                    try { subscriber(client.Id, socket); }
++                    catch (Exception ex) { Console.Error.WriteLine($"TerrariaRuntime connection-closing observer failed: {ex}"); }
++                }
++            }
++        }
++        public static partial class MessageBuffer
++        {
++            public class ClientUUIDReceivedEventArgs : EventArgs
++            {
++                public HookEvent Event { get; set; }
++                public HookResult? Result { get; set; }
++
++                public Terraria.MessageBuffer Instance { get; set; }
++                public System.IO.BinaryReader Reader { get; set; }
++                public int Start { get; set; }
++                public int Length { get; set; }
++                public int MessageType { get; set; }
++                public string ClientUUID { get; set; }
++            }
++            public static event EventHandler<ClientUUIDReceivedEventArgs> ClientUUIDReceived;
++
++            /// <summary>
++            /// Called when Terraria receives a ClientUUID(#68) packet from a connection
++            /// </summary>
++            public static void InvokeClientUUIDReceived(Terraria.MessageBuffer instance, System.IO.BinaryReader reader, int start, int length, ref int messageType)
++            {
++                var args = new ClientUUIDReceivedEventArgs()
++                {
++                    Event = HookEvent.Before,
++                    Instance = instance,
++                    Reader = reader,
++                    Start = start,
++                    Length = length,
++                    MessageType = messageType
++                };
++
++                ClientUUIDReceived?.Invoke(null, args);
++                if (args.Result != HookResult.Cancel)
++                {
++                    args.ClientUUID = reader.ReadString();
++
++                    Terraria.Netplay.Clients[args.Instance.whoAmI].ClientUUID = args.ClientUUID;
++
++                    args.Event = HookEvent.After;
++                    ClientUUIDReceived?.Invoke(null, args);
++                }
++            }
++        }
++    }
++}

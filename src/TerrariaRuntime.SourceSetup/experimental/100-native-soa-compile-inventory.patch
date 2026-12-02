@@ -1,0 +1,465 @@
+diff --git a/Terraria/Tile.cs b/Terraria/Tile.cs
+index aa10f5b..a28e11f 100644
+--- a/Terraria/Tile.cs
++++ b/Terraria/Tile.cs
+@@ -4,26 +4,29 @@ using Terraria.DataStructures;
+ 
+ namespace Terraria;
+ 
+-[StructLayout(LayoutKind.Sequential, Pack = 1)]
+-public class Tile
++// Experimental descriptor: canonical scalars exist only in TileMap.
++public readonly struct Tile
+ {
+-	public ushort type;
++	private readonly TileMap owner;
++	private readonly int index;
+ 
+-	public ushort wall;
+-
+-	public byte liquid;
+-
+-	public ushort sTileHeader;
+-
+-	public byte bTileHeader;
+-
+-	public byte bTileHeader2;
+-
+-	public byte bTileHeader3;
++	internal Tile(TileMap owner, int index)
++	{
++		this.owner = owner;
++		this.index = index;
++	}
+ 
+-	public short frameX;
++	public bool IsValid => owner != null;
+ 
+-	public short frameY;
++	public ref ushort type => ref owner.Types[index];
++	public ref ushort wall => ref owner.Walls[index];
++	public ref byte liquid => ref owner.Liquids[index];
++	public ref ushort sTileHeader => ref owner.Flags[index];
++	public ref byte bTileHeader => ref owner.Header1[index];
++	public ref byte bTileHeader2 => ref owner.Header2[index];
++	public ref byte bTileHeader3 => ref owner.Header3[index];
++	public ref short frameX => ref owner.FramesX[index];
++	public ref short frameY => ref owner.FramesY[index];
+ 
+ 	private const int Bit0 = 1;
+ 
+@@ -91,22 +94,24 @@ public class Tile
+ 		}
+ 	}
+ 
+-	public Tile()
+-	{
+-		type = 0;
+-		wall = 0;
+-		liquid = 0;
+-		sTileHeader = 0;
+-		bTileHeader = 0;
+-		bTileHeader2 = 0;
+-		bTileHeader3 = 0;
+-		frameX = 0;
+-		frameY = 0;
+-	}
++	// Deliberately reject every old detached object construction. A zero-value
++	// descriptor is invalid and is not an empty world tile.
++	[System.Obsolete("Use a world descriptor or an explicit detached TileData.", error: true)]
++	public Tile() => throw new System.InvalidOperationException("Detached Tile construction requires migration.");
++
++	public TileData Snapshot() => new(type, wall, liquid, sTileHeader, bTileHeader, bTileHeader2, bTileHeader3, frameX, frameY);
+ 
+-	public object Clone()
++	public void CopyFrom(in TileData value)
+ 	{
+-		return MemberwiseClone();
++		type = value.Type;
++		wall = value.Wall;
++		liquid = value.Liquid;
++		sTileHeader = value.STileHeader;
++		bTileHeader = value.BTileHeader;
++		bTileHeader2 = value.BTileHeader2;
++		bTileHeader3 = value.BTileHeader3;
++		frameX = value.FrameX;
++		frameY = value.FrameY;
+ 	}
+ 
+ 	public void ClearEverything()
+@@ -156,7 +161,7 @@ public class Tile
+ 
+ 	public bool isTheSameAs(Tile compTile)
+ 	{
+-		if (compTile == null)
++		if (!compTile.IsValid)
+ 		{
+ 			return false;
+ 		}
+diff --git a/Terraria/TileMap.cs b/Terraria/TileMap.cs
+new file mode 100644
+index 0000000..842a1ec
+--- /dev/null
++++ b/Terraria/TileMap.cs
+@@ -0,0 +1,85 @@
++using System;
++using System.Runtime.InteropServices;
++
++namespace Terraria;
++
++/// <summary>Detached snapshot; does not address or mutate canonical storage.</summary>
++[StructLayout(LayoutKind.Sequential, Pack = 1)]
++public readonly record struct TileData(ushort Type, ushort Wall, byte Liquid, ushort STileHeader,
++    byte BTileHeader, byte BTileHeader2, byte BTileHeader3, short FrameX, short FrameY);
++
++/// <summary>Experimental canonical component owner. Fixed lifetime in this compile-only branch.</summary>
++public sealed class TileMap
++{
++    internal readonly ushort[] Types, Walls, Flags;
++    internal readonly short[] FramesX, FramesY;
++    internal readonly byte[] Liquids, Header1, Header2, Header3;
++
++    public int Width { get; }
++    public int Height { get; }
++
++    public TileMap(int width, int height)
++    {
++        Width = width;
++        Height = height;
++        int length = checked(width * height);
++        Types = new ushort[length];
++        Walls = new ushort[length];
++        Flags = new ushort[length];
++        FramesX = new short[length];
++        FramesY = new short[length];
++        Liquids = new byte[length];
++        Header1 = new byte[length];
++        Header2 = new byte[length];
++        Header3 = new byte[length];
++    }
++
++    // There is intentionally no setter: old reference assignment is not
++    // equivalent to copying the contents of two indexed descriptors.
++    public Tile this[int x, int y]
++    {
++        get
++        {
++            if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
++                throw new IndexOutOfRangeException();
++            return new Tile(this, x * Height + y);
++        }
++    }
++
++    public void ClearAll()
++    {
++        Array.Clear(Types);
++        Array.Clear(Walls);
++        Array.Clear(Flags);
++        Array.Clear(FramesX);
++        Array.Clear(FramesY);
++        Array.Clear(Liquids);
++        Array.Clear(Header1);
++        Array.Clear(Header2);
++        Array.Clear(Header3);
++    }
++
++    // The native WLD RLE codec owns a column-local write, and runs may not
++    // exceed that column. It captures the source tile before expanding.
++    public void Fill(int x, int y, int count, in TileData value)
++    {
++        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height || count < 1 || count > Height - y)
++            throw new ArgumentOutOfRangeException(nameof(count));
++        int index = x * Height + y;
++        if (count < 4)
++        {
++            for (int i = 0; i < count; i++)
++                new Tile(this, index + i).CopyFrom(value);
++            return;
++        }
++        Types.AsSpan(index, count).Fill(value.Type);
++        Walls.AsSpan(index, count).Fill(value.Wall);
++        Flags.AsSpan(index, count).Fill(value.STileHeader);
++        FramesX.AsSpan(index, count).Fill(value.FrameX);
++        FramesY.AsSpan(index, count).Fill(value.FrameY);
++        Liquids.AsSpan(index, count).Fill(value.Liquid);
++        Header1.AsSpan(index, count).Fill(value.BTileHeader);
++        Header2.AsSpan(index, count).Fill(value.BTileHeader2);
++        Header3.AsSpan(index, count).Fill(value.BTileHeader3);
++    }
++}
+diff --git a/Terraria/Main.cs b/Terraria/Main.cs
+index f40ca80..5aec613 100644
+--- a/Terraria/Main.cs
++++ b/Terraria/Main.cs
+@@ -1740,7 +1740,7 @@ public class Main : Terraria.Server.Game
+ 
+ 	public static WorldMap Map;
+ 
+-	public static readonly TerrariaRuntime.ICollection<Tile> tile = TerrariaRuntime.DefaultCollection<Tile>.CreateCollection(maxTilesX, maxTilesY, "System.Void Terraria.Main::.cctor()");
++	public static readonly TileMap tile = new TileMap(maxTilesX, maxTilesY);
+ 
+ 	public static Dust[] dust = new Dust[6001];
+ 
+diff --git a/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs b/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs
+index e17f3e6..f8da296 100644
+--- a/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs
++++ b/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs
+@@ -59,7 +59,7 @@ public class HouseBuilder
+ 
+ 	private UnifiedRandom _random => WorldGen.genRand;
+ 
+-	private global::TerrariaRuntime.ICollection<Tile> _tiles => Main.tile;
++	private global::Terraria.TileMap _tiles => Main.tile;
+ 
+ 	private HouseBuilder()
+ 	{
+diff --git a/Terraria.GameContent.Drawing/WallDrawing.cs b/Terraria.GameContent.Drawing/WallDrawing.cs
+index b3ce997..add61b1 100644
+--- a/Terraria.GameContent.Drawing/WallDrawing.cs
++++ b/Terraria.GameContent.Drawing/WallDrawing.cs
+@@ -13,7 +13,7 @@ public class WallDrawing : TileDrawingBase
+ 
+ 	private static VertexColors _glowPaintColors = new VertexColors(Color.White);
+ 
+-	private global::TerrariaRuntime.ICollection<Tile> _tileArray;
++	private global::Terraria.TileMap _tileArray;
+ 
+ 	private TilePaintSystemV2 _paintSystem;
+ 
+diff --git a/Terraria.GameContent.Liquid/LiquidRenderer.cs b/Terraria.GameContent.Liquid/LiquidRenderer.cs
+index 90264fe..6772e44 100644
+--- a/Terraria.GameContent.Liquid/LiquidRenderer.cs
++++ b/Terraria.GameContent.Liquid/LiquidRenderer.cs
+@@ -137,7 +137,7 @@ public class LiquidRenderer
+ 
+ 	private float _waterfallFrameState;
+ 
+-	private static global::TerrariaRuntime.ICollection<Tile> Tiles => Main.tile;
++	private static global::Terraria.TileMap Tiles => Main.tile;
+ 
+ 	public event Action<Color[], Rectangle> WaveFilters;
+ 
+diff --git a/Terraria.WorldBuilding/WorldGenerator.cs b/Terraria.WorldBuilding/WorldGenerator.cs
+index b19c01b..c09bafd 100644
+--- a/Terraria.WorldBuilding/WorldGenerator.cs
++++ b/Terraria.WorldBuilding/WorldGenerator.cs
+@@ -522,7 +522,7 @@ public class WorldGenerator
+ 		uint[] line_hashes = new uint[Main.maxTilesX];
+ 		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+-			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
++			global::Terraria.TileMap tile = Main.tile;
+ 			int maxTilesY = Main.maxTilesY;
+ 			for (int i = x0; i < x1; i++)
+ 			{
+diff --git a/Terraria.WorldBuilding/GenBase.cs b/Terraria.WorldBuilding/GenBase.cs
+index c2dd1fc..0e77a63 100644
+--- a/Terraria.WorldBuilding/GenBase.cs
++++ b/Terraria.WorldBuilding/GenBase.cs
+@@ -8,7 +8,7 @@ public class GenBase
+ 
+ 	protected static UnifiedRandom _random => WorldGen.genRand;
+ 
+-	protected static global::TerrariaRuntime.ICollection<Tile> _tiles => Main.tile;
++	protected static global::Terraria.TileMap _tiles => Main.tile;
+ 
+ 	protected static int _worldWidth => Main.maxTilesX;
+ 
+diff --git a/Terraria.Utilities/TileSnapshot.cs b/Terraria.Utilities/TileSnapshot.cs
+index afe4fc8..de3354a 100644
+--- a/Terraria.Utilities/TileSnapshot.cs
++++ b/Terraria.Utilities/TileSnapshot.cs
+@@ -247,7 +247,7 @@ public static class TileSnapshot
+ 		Array.Resize(ref _tiles, Main.maxTilesX * Main.maxTilesY);
+ 		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+-			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
++			global::Terraria.TileMap tile = Main.tile;
+ 			TileStruct[] tiles = _tiles;
+ 			int maxTilesY = Main.maxTilesY;
+ 			for (int i = x0; i < x1; i++)
+@@ -343,7 +343,7 @@ public static class TileSnapshot
+ 		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+ 			TileStruct[] tiles = _tiles;
+-			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
++			global::Terraria.TileMap tile = Main.tile;
+ 			int maxTilesY = Main.maxTilesY;
+ 			for (int i = x0; i < x1; i++)
+ 			{
+@@ -413,7 +413,7 @@ public static class TileSnapshot
+ 		Array.Resize(ref _tiles, Main.maxTilesX * Main.maxTilesY);
+ 		TerrariaRuntime.DedicatedFastParallel.For(0, Main.maxTilesX, delegate(int x0, int x1, object _)
+ 		{
+-			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
++			global::Terraria.TileMap tile = Main.tile;
+ 			TileStruct[] tiles = _tiles;
+ 			int maxTilesY = Main.maxTilesY;
+ 			for (int i = x0; i < x1; i++)
+diff --git a/Terraria.Testing/StateSnapshot.cs b/Terraria.Testing/StateSnapshot.cs
+index 7659eac..4237742 100644
+--- a/Terraria.Testing/StateSnapshot.cs
++++ b/Terraria.Testing/StateSnapshot.cs
+@@ -69,7 +69,7 @@ public class StateSnapshot
+ 		private unsafe static void BackupRange(int x0, int x1, TileData[] data)
+ 		{
+ 			int maxTilesY = Main.maxTilesY;
+-			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
++			global::Terraria.TileMap tile = Main.tile;
+ 			fixed (TileData* ptr = &data[x0 * maxTilesY])
+ 			{
+ 				TileData* ptr2 = ptr;
+@@ -98,7 +98,7 @@ public class StateSnapshot
+ 		private unsafe static void RestoreRange(int x0, int x1, TileData[] data)
+ 		{
+ 			int maxTilesY = Main.maxTilesY;
+-			global::TerrariaRuntime.ICollection<Tile> tile = Main.tile;
++			global::Terraria.TileMap tile = Main.tile;
+ 			fixed (TileData* ptr = &data[x0 * maxTilesY])
+ 			{
+ 				TileData* ptr2 = ptr;
+diff --git a/Terraria.IO/WorldFile.cs b/Terraria.IO/WorldFile.cs
+index f608fc8..53602d2 100644
+--- a/Terraria.IO/WorldFile.cs
++++ b/Terraria.IO/WorldFile.cs
+@@ -2583,26 +2583,17 @@ public class WorldFile
+ 
+ 	public static void terraria_runtime_hook_LoadWorldTiles(BinaryReader reader, bool[] importance)
+ 	{
+-		Tile[,] contiguous = TerrariaRuntime.DefaultCollection<Tile>.GetNativeArray(Main.tile);
+-		bool spanRle = contiguous != null && TerrariaRuntime.SourceOptimizations.WorldTileRle.Enabled;
+ 		for (int i = 0; i < Main.maxTilesX; i++)
+ 		{
+ 			float num = (float)i / (float)Main.maxTilesX;
+ 			Main.statusText = Lang.gen[51].Value + " " + (int)((double)num * 100.0 + 1.0) + "%";
+-#if NET11_0_OR_GREATER
+-			Span<Tile> column = spanRle ? TerrariaRuntime.SourceOptimizations.WorldTileRle.GetColumn(contiguous, i, Main.maxTilesY) : default;
+-#endif
+ 			for (int j = 0; j < Main.maxTilesY; j++)
+ 			{
+ 				int num2 = -1;
+ 				byte b2;
+ 				byte b3;
+ 				byte b = (b2 = (b3 = 0));
+-#if NET11_0_OR_GREATER
+-				Tile tile = spanRle ? column[j] : Main.tile[i, j];
+-#else
+ 				Tile tile = Main.tile[i, j];
+-#endif
+ 				byte b4 = reader.ReadByte();
+ 				bool flag = false;
+ 				if ((b4 & 1) == 1)
+@@ -2782,33 +2773,13 @@ public class WorldFile
+ 						WorldGen.tileCounts[num2] += num3 + 1;
+ 					}
+ 				}
+-#if NET11_0_OR_GREATER
+-				if (spanRle)
+-				{
+-					if (num3 >= 8)
+-					{
+-						TerrariaRuntime.SourceOptimizations.WorldTileRle.CopyRepeated(column, j, num3, tile);
+-						j += num3;
+-					}
+-					else
+-					{
+-						while (num3 > 0)
+-						{
+-							j++;
+-							column[j].CopyFrom(tile);
+-							num3--;
+-						}
+-					}
+-				}
+-				else
+-#endif
++				if (num3 > 0)
+ 				{
+-					while (num3 > 0)
+-					{
+-						j++;
+-						Main.tile[i, j].CopyFrom(tile);
+-						num3--;
+-					}
++					if (num3 >= Main.maxTilesY - j)
++						throw new InvalidDataException("Repeated world tile run exceeds active column.");
++					TileData value = tile.Snapshot();
++					Main.tile.Fill(i, j + 1, num3, value);
++					j += num3;
+ 				}
+ 			}
+ 		}
+diff --git a/Terraria/WorldGen.cs b/Terraria/WorldGen.cs
+index 5e7fda5..94ffa54 100644
+--- a/Terraria/WorldGen.cs
++++ b/Terraria/WorldGen.cs
+@@ -7061,43 +7061,17 @@ public class WorldGen
+ 		Main.treeStyle[3] = 0;
+ 		Liquid.numLiquid = 0;
+ 		LiquidBuffer.numLiquidBuffer = 0;
+-		if (Main.netMode == 1 || lastMaxTilesX > Main.maxTilesX || lastMaxTilesY > Main.maxTilesY)
+-		{
+-			for (int j = 0; j < lastMaxTilesX; j++)
+-			{
+-				float num = (float)j / (float)lastMaxTilesX;
+-				Main.statusText = Lang.gen[46].Value + " " + (int)(num * 100f + 1f) + "%";
+-				for (int k = 0; k < lastMaxTilesY; k++)
+-				{
+-					Main.tile[j, k] = null;
+-				}
+-			}
+-		}
++		// Compile-only dedicated source experiment. Client partial-world tile
++		// presence is not migrated by treating missing cells as empty.
++		if (Main.netMode == 1)
++			throw new System.NotSupportedException("SoA client tile presence is not migrated.");
++		Main.tile.ClearAll();
+ 		lastMaxTilesX = Main.maxTilesX;
+ 		lastMaxTilesY = Main.maxTilesY;
+ 		if (Main.netMode != 2)
+ 		{
+ 			Main.sectionManager = new WorldSections(Main.maxTilesX / 200, Main.maxTilesY / 150);
+ 		}
+-		if (Main.netMode != 1)
+-		{
+-			for (int l = 0; l < Main.maxTilesX; l++)
+-			{
+-				float num2 = (float)l / (float)Main.maxTilesX;
+-				Main.statusText = Lang.gen[47].Value + " " + (int)(num2 * 100f + 1f) + "%";
+-				for (int m = 0; m < Main.maxTilesY; m++)
+-				{
+-					if (Main.tile[l, m] == null)
+-					{
+-						Main.tile[l, m] = new Tile();
+-					}
+-					else
+-					{
+-						Main.tile[l, m].ClearEverything();
+-					}
+-				}
+-			}
+-		}
+ 		for (int n = 0; n < Main.countsAsHostForGameplay.Length; n++)
+ 		{
+ 			Main.countsAsHostForGameplay[n] = false;
+diff --git a/Terraria.WorldBuilding/WorldUtils.cs b/Terraria.WorldBuilding/WorldUtils.cs
+index e1e9308..e3394b5 100644
+--- a/Terraria.WorldBuilding/WorldUtils.cs
++++ b/Terraria.WorldBuilding/WorldUtils.cs
+@@ -147,11 +147,11 @@ public static class WorldUtils
+ 			{
+ 				for (int k = j; k < maxTilesY - j; k++)
+ 				{
+-					Tile tile = Main.tile[k + num, j + num2];
+-					Main.tile[k + num, j + num2] = Main.tile[j + num, maxTilesY - k + num2];
+-					Main.tile[j + num, maxTilesY - k + num2] = Main.tile[maxTilesY - k + num, maxTilesY - j + num2];
+-					Main.tile[maxTilesY - k + num, maxTilesY - j + num2] = Main.tile[maxTilesY - j + num, k + num2];
+-					Main.tile[maxTilesY - j + num, k + num2] = tile;
++					TileData tile = Main.tile[k + num, j + num2].Snapshot();
++					Main.tile[k + num, j + num2].CopyFrom(Main.tile[j + num, maxTilesY - k + num2].Snapshot());
++					Main.tile[j + num, maxTilesY - k + num2].CopyFrom(Main.tile[maxTilesY - k + num, maxTilesY - j + num2].Snapshot());
++					Main.tile[maxTilesY - k + num, maxTilesY - j + num2].CopyFrom(Main.tile[maxTilesY - j + num, k + num2].Snapshot());
++					Main.tile[maxTilesY - j + num, k + num2].CopyFrom(tile);
+ 				}
+ 			}
+ 			num += maxTilesY;
