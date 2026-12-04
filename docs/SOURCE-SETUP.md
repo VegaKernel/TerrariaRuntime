@@ -6,6 +6,10 @@ adds explicit world collision boundaries; see
 [headless source qualification](SOURCE-HEADLESS-AND-WORLD-COLLISION.md).
 Patch 114 adds default-on [targeted native JIT preparation](SOURCE-EMBEDDED-WORLD-HOST.md#targeted-jit-preparation-patch-114)
 to both ordinary and hosted SoA profiles before player admission.
+Patch 115 replaces client-authored custom combat/death text with a native
+default reason before the damage/death handler and its broadcast. Ordinary
+reasons and server-authored custom text are unchanged. The source verifier and
+typed native readiness test check the boundary in the SoA package profile.
 The flat/vendor-library profiles described below remain comparison baselines.
 
 ## Scope and status

@@ -68,7 +68,7 @@ internal static class SourceCandidateBuild
             soaPatches = [.. soaPatches, "113-soa-embedded-world-host.patch"];
         }
         if (soa)
-            soaPatches = [.. soaPatches, "114-dedicated-jit-warmup.patch"];
+            soaPatches = [.. soaPatches, "114-dedicated-jit-warmup.patch", "115-client-combat-text.patch"];
         foreach (string patch in soaPatches)
             if (!File.Exists(Path.Combine(patchDirectory, "..", "experimental", patch)))
                 throw new FileNotFoundException("Required SoA profile patch is missing.", patch);

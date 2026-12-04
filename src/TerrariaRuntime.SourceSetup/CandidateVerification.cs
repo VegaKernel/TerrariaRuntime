@@ -69,7 +69,7 @@ internal static class CandidateVerification
         }
         bool providerValid = (!verifyProviderPilot || VerifyProviderPilot(candidate)) &&
             (!verifySoa || (VerifySoa(candidate) && VerifyExplicitWorldCollision(candidate) && VerifyScopedWorldSources(candidate) &&
-                VerifyDedicatedJitWarmup(candidate)));
+                VerifyDedicatedJitWarmup(candidate) && VerifyClientCombatText(candidate)));
         if (verifyProviderPilot && providerValid)
         {
             if (missing.Remove("field Terraria.Tile[0...,0...] Terraria.Main::tile")) approved++;
@@ -155,6 +155,17 @@ internal static class CandidateVerification
         }
         Console.WriteLine("Scoped world sections and entity targets: PASS");
         return true;
+    }
+
+    private static bool VerifyClientCombatText(ModuleDefinition module)
+    {
+        var buffer = module.GetType("Terraria.MessageBuffer");
+        var calls = buffer?.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+            .Select(i => i.Operand).OfType<MethodReference>().Count(m =>
+                m.DeclaringType.FullName == "TerrariaRuntime.ClientCombatText" && m.Name == "Sanitize");
+        bool success = calls == 2;
+        Console.WriteLine($"Client combat text sanitization: {(success ? "PASS" : "FAIL")}");
+        return success;
     }
 
     private static bool VerifyDedicatedJitWarmup(ModuleDefinition module)

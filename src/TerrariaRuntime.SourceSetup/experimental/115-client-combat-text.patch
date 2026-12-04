@@ -1,0 +1,34 @@
+--- a/original/Terraria/MessageBuffer.cs
++++ b/candidate/Terraria/MessageBuffer.cs
+@@ -3977,7 +3977,7 @@
+ 			int num38 = reader.ReadByte();
+ 			if (Main.netMode != 2 || whoAmI == num38 || (Main.player[num38].hostile && Main.player[whoAmI].hostile))
+ 			{
+-				PlayerDeathReason playerDeathReason2 = PlayerDeathReason.FromReader(reader);
++				PlayerDeathReason playerDeathReason2 = TerrariaRuntime.ClientCombatText.Sanitize(PlayerDeathReason.FromReader(reader), Main.netMode == 2);
+ 				int damage = reader.ReadInt16();
+ 				int num39 = reader.ReadByte() - 1;
+ 				BitsByte bitsByte3 = reader.ReadByte();
+@@ -4000,7 +4000,7 @@
+ 			{
+ 				num28 = whoAmI;
+ 			}
+-			PlayerDeathReason playerDeathReason = PlayerDeathReason.FromReader(reader);
++			PlayerDeathReason playerDeathReason = TerrariaRuntime.ClientCombatText.Sanitize(PlayerDeathReason.FromReader(reader), Main.netMode == 2);
+ 			int num29 = reader.ReadInt16();
+ 			int num30 = reader.ReadByte() - 1;
+ 			bool pvp = ((BitsByte)reader.ReadByte())[0];
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ClientCombatText.cs
+@@ -0,0 +1,11 @@
++using Terraria.DataStructures;
++
++namespace TerrariaRuntime;
++
++internal static class ClientCombatText
++{
++    // Server-authored custom reasons remain valid. Client-authored text never
++    // reaches the native damage/death handler or its broadcast.
++    internal static PlayerDeathReason Sanitize(PlayerDeathReason reason, bool fromClient) =>
++        fromClient && reason.CustomReason != null ? PlayerDeathReason.LegacyDefault() : reason;
++}

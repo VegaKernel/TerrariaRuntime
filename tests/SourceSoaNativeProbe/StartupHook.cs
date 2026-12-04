@@ -16,6 +16,7 @@ public static class StartupHook
         Hooks.Main.DedicatedWorldReady += () =>
         {
             VerifyJitWarmup();
+            VerifyClientCombatText();
             VerifyExplicitWorldCollision();
             ScopedWorldProbe.Verify();
             if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_DETACHED") == "1")
@@ -65,6 +66,18 @@ public static class StartupHook
         bool enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DISABLE_DEDICATED_JIT_WARMUP") != "1";
         if (skipped != 0 || (enabled ? prepared < 32 : prepared != 0))
             throw new InvalidOperationException("Dedicated JIT warmup must finish before world readiness.");
+    }
+
+    private static void VerifyClientCombatText()
+    {
+        var sanitize = typeof(Main).Assembly.GetType("TerrariaRuntime.ClientCombatText", throwOnError: true)!
+            .GetMethod("Sanitize", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var custom = global::Terraria.DataStructures.PlayerDeathReason.ByCustomReason("fixture text");
+        var ordinary = global::Terraria.DataStructures.PlayerDeathReason.LegacyDefault();
+        if (sanitize.Invoke(null, [custom, true]) is not global::Terraria.DataStructures.PlayerDeathReason { CustomReason: null } ||
+            !ReferenceEquals(sanitize.Invoke(null, [ordinary, true]), ordinary) ||
+            !ReferenceEquals(sanitize.Invoke(null, [custom, false]), custom))
+            throw new InvalidOperationException("Client combat text sanitization did not preserve ordinary or server-authored reasons.");
     }
 
     private static void VerifyExplicitWorldCollision()
