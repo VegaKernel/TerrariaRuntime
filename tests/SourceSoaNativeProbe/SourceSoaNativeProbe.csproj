@@ -10,6 +10,7 @@
       <HintPath>$(CandidateAssembly)</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="FNA" HintPath="$(CandidateDirectory)/FNA.dll" Private="false" Condition="Exists('$(CandidateDirectory)/FNA.dll')" />
   </ItemGroup>
   <Target Name="RequireCandidate" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(CandidateAssembly)')" Text="Supply a local source-built candidate with patch 070 applied." />

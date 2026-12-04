@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EmbeddedWorldProbe/EmbeddedWorldProbe.csproj" />
+    <Reference Include="TerrariaServer" HintPath="$(CandidateDirectory)/TerrariaServer.dll" Private="true" />
+    <None Include="$(CandidateDirectory)/*.dll" Exclude="$(CandidateDirectory)/TerrariaServer.dll" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="RequireHostedCandidate" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(CandidateDirectory)/TerrariaServer.dll')" Text="Supply the opt-in hosted source candidate directory." />
+  </Target>
+</Project>

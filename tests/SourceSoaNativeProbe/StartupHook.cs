@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Runtime.CompilerServices;
 using Terraria;
 using TerrariaRuntime;
+using Terraria.ID;
+using Microsoft.Xna.Framework;
 
 // Diagnostic source-only candidate. The descriptor store is already the
 // native Main.tile; no reference provider or secondary grid is installed.
@@ -12,6 +14,8 @@ public static class StartupHook
     {
         Hooks.Main.DedicatedWorldReady += () =>
         {
+            VerifyExplicitWorldCollision();
+            ScopedWorldProbe.Verify();
             if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_DETACHED") == "1")
                 VerifyDetachedFallback();
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -48,6 +52,92 @@ public static class StartupHook
         };
         if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_OWNER_RESET") == "1")
             Hooks.Main.DedicatedWorldReady += VerifyOwnerResetAndCollect;
+    }
+
+    private static void VerifyExplicitWorldCollision()
+    {
+        var primary = Main.tile;
+        var first = new TileMap(64, 96);
+        var second = new TileMap(64, 96);
+        const int x = 12, y = 15;
+        first.InitializeAbsent(x, y);
+        second.InitializeAbsent(x, y);
+        Tile tile = first[x, y];
+        tile.type = TileID.Stone;
+        tile.active(true);
+        var position = new Vector2(x * 16, y * 16);
+        bool solid(TileMap map, Vector2 point) => Collision.SolidCollision(map, 48, 80, point, 14, 14,
+            false, Main.tileSolid, Main.tileSolidTop, TileID.Sets.Platforms);
+        if (!solid(first, position) || solid(second, position))
+            throw new InvalidOperationException("Explicit solid collision crossed map ownership.");
+        var doors = TileID.Sets.ForAdvancedCollision.ClosedDoors;
+        bool beforeUp = Collision.up, beforeDown = Collision.down;
+        var above = position - new Vector2(0, 20);
+        var falling = new Vector2(0, 12);
+        Vector2 move(TileMap map, Vector2 from, Vector2 velocity, out bool ceiling, out bool floor)
+            => Collision.TileCollision(map, 48, 80, Main.tileSolid, Main.tileSolidTop, doors, out ceiling, out floor,
+                from, velocity, 14, 14);
+        if (move(first, above, falling, out bool ceiling, out bool floor).Y != 6 || ceiling || !floor ||
+            move(second, above, falling, out ceiling, out floor) != falling || ceiling || floor)
+            throw new InvalidOperationException("Explicit movement crossed map ownership or collision-result state.");
+        var left = position - new Vector2(20, 0);
+        if (move(first, left, new Vector2(12, 0), out ceiling, out floor).X != 6 ||
+            !first[x - 1, y].IsValid || second[x - 1, y].IsValid || Collision.up != beforeUp || Collision.down != beforeDown)
+            throw new InvalidOperationException("Explicit movement initialized another map or leaked collision flags.");
+        tile.inActive(true);
+        if (solid(first, position)) throw new InvalidOperationException("Explicit actuator collision differs.");
+        tile.inActive(false);
+        tile.halfBrick(true);
+        if (solid(first, position - new Vector2(0, 8)) || !solid(first, position + new Vector2(0, 8)))
+            throw new InvalidOperationException("Explicit half brick collision differs.");
+
+        tile.ClearEverything();
+        tile.liquid = 255;
+        tile.lava(true);
+        if (!Collision.LavaCollision(first, 48, 80, position, 14, 14) ||
+            Collision.LavaCollision(second, 48, 80, position, 14, 14))
+            throw new InvalidOperationException("Explicit lava collision crossed map ownership.");
+        tile.honey(true);
+        bool beforeHoney = Collision.honey, beforeShimmer = Collision.shimmer;
+        if (!Collision.WetCollision(first, 48, 80, position, 14, 14, out bool honey, out bool shimmer) || !honey || shimmer ||
+            Collision.WetCollision(second, 48, 80, position, 14, 14, out honey, out shimmer) || honey || shimmer ||
+            Collision.honey != beforeHoney || Collision.shimmer != beforeShimmer)
+            throw new InvalidOperationException("Explicit liquid query leaked world-local collision flags.");
+
+        // The physical owner may have more allocated cells than its active world dimensions.
+        first.InitializeAbsent(53, 15);
+        Tile outside = first[53, 15];
+        outside.type = TileID.Stone;
+        outside.active(true);
+        if (solid(first, new Vector2(53 * 16, 15 * 16)) || !ReferenceEquals(Main.tile, primary))
+            throw new InvalidOperationException("Explicit query ignored logical world bounds or swapped Main.tile.");
+
+        // Legacy callers still use the same native bounds and tile rules.
+        for (int i = 0; i < 64; i++)
+        {
+            var point = new Vector2((Main.spawnTileX + i - 32) * 16, (Main.spawnTileY + i % 5 - 2) * 16);
+            foreach (bool top in new[] { false, true })
+                if (Collision.SolidCollision(point, 20, 40, top) != Collision.SolidCollision(primary,
+                    Main.maxTilesX, Main.maxTilesY, point, 20, 40, top, Main.tileSolid, Main.tileSolidTop, TileID.Sets.Platforms))
+                    throw new InvalidOperationException("Explicit solid collision drifted from the primary world.");
+            if (Collision.LavaCollision(point, 20, 40) != Collision.LavaCollision(primary, Main.maxTilesX, Main.maxTilesY, point, 20, 40))
+                throw new InvalidOperationException("Explicit lava collision drifted from the primary world.");
+            var wet = Collision.WetCollision(point, 20, 40);
+            if (wet != Collision.WetCollision(primary, Main.maxTilesX, Main.maxTilesY, point, 20, 40, out honey, out shimmer) ||
+                honey != Collision.honey || shimmer != Collision.shimmer)
+                throw new InvalidOperationException("Explicit wet collision drifted from the primary world.");
+            var velocity = new Vector2(3, 5);
+            var legacy = Collision.TileCollision(point, velocity, 20, 40);
+            var scoped = Collision.TileCollision(primary, Main.maxTilesX, Main.maxTilesY, Main.tileSolid, Main.tileSolidTop, doors,
+                out ceiling, out floor, point, velocity, 20, 40);
+            if (legacy != scoped || ceiling != Collision.up || floor != Collision.down)
+                throw new InvalidOperationException("Explicit movement drifted from the primary world.");
+        }
+        Collision.honey = beforeHoney;
+        Collision.shimmer = beforeShimmer;
+        Collision.up = beforeUp;
+        Collision.down = beforeDown;
+        Console.WriteLine("source-soa:explicit-world-collision:PASS");
     }
 
     private static void VerifyOwnerResetAndCollect()

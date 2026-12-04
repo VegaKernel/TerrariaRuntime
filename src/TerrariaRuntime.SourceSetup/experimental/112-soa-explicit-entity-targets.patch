@@ -1,0 +1,462 @@
+--- a/original/Terraria/Collision.cs
++++ b/candidate/Terraria/Collision.cs
+@@ -396,6 +396,19 @@
+ 	}
+ 
+ 	public static bool CanHit(Point Position1, int Width1, int Height1, Point Position2, int Width2, int Height2)
++		=> CanHitCore(Main.tile, Main.maxTilesX, Main.maxTilesY, Main.tileSolid, Main.tileSolidTop, Position1, Width1, Height1, Position2, Width2, Height2);
++
++	public static bool CanHit(TileMap tiles, int worldWidth, int worldHeight, bool[] solid, bool[] solidTop, Point Position1, int Width1, int Height1, Point Position2, int Width2, int Height2)
++	{
++		ValidateWorldBounds(tiles, worldWidth, worldHeight);
++		ArgumentNullException.ThrowIfNull(solid);
++		ArgumentNullException.ThrowIfNull(solidTop);
++		if (solid.Length < TileID.Count || solidTop.Length < TileID.Count)
++			throw new ArgumentException("Collision rule tables must cover all native tile types.");
++		return CanHitCore(tiles, worldWidth, worldHeight, solid, solidTop, Position1, Width1, Height1, Position2, Width2, Height2);
++	}
++
++	internal static bool CanHitCore(TileMap tiles, int worldWidth, int worldHeight, bool[] solid, bool[] solidTop, Point Position1, int Width1, int Height1, Point Position2, int Width2, int Height2)
+ 	{
+ 		int num = (Position1.X + Width1 / 2) / 16;
+ 		int num2 = (Position1.Y + Height1 / 2) / 16;
+@@ -405,33 +418,33 @@
+ 		{
+ 			num = 1;
+ 		}
+-		if (num >= Main.maxTilesX)
+-		{
+-			num = Main.maxTilesX - 1;
++		if (num >= worldWidth)
++		{
++			num = worldWidth - 1;
+ 		}
+ 		if (num3 <= 1)
+ 		{
+ 			num3 = 1;
+ 		}
+-		if (num3 >= Main.maxTilesX)
+-		{
+-			num3 = Main.maxTilesX - 1;
++		if (num3 >= worldWidth)
++		{
++			num3 = worldWidth - 1;
+ 		}
+ 		if (num2 <= 1)
+ 		{
+ 			num2 = 1;
+ 		}
+-		if (num2 >= Main.maxTilesY - 40)
+-		{
+-			num2 = Main.maxTilesY - 40;
++		if (num2 >= worldHeight - 40)
++		{
++			num2 = worldHeight - 40;
+ 		}
+ 		if (num4 <= 1)
+ 		{
+ 			num4 = 1;
+ 		}
+-		if (num4 >= Main.maxTilesY - 40)
+-		{
+-			num4 = Main.maxTilesY - 40;
++		if (num4 >= worldHeight - 40)
++		{
++			num4 = worldHeight - 40;
+ 		}
+ 		try
+ 		{
+@@ -446,15 +459,15 @@
+ 				if (num5 > num6)
+ 				{
+ 					num = ((num >= num3) ? (num - 1) : (num + 1));
+-					if (!(Main.tile[num, num2 - 1]).IsValid)
++					if (!(tiles[num, num2 - 1]).IsValid)
+ 					{
+ 						return false;
+ 					}
+-					if (!(Main.tile[num, num2 + 1]).IsValid)
++					if (!(tiles[num, num2 + 1]).IsValid)
+ 					{
+ 						return false;
+ 					}
+-					if (!Main.tile[num, num2 - 1].inActive() && Main.tile[num, num2 - 1].active() && Main.tileSolid[Main.tile[num, num2 - 1].type] && !Main.tileSolidTop[Main.tile[num, num2 - 1].type] && Main.tile[num, num2 - 1].slope() == 0 && !Main.tile[num, num2 - 1].halfBrick() && !Main.tile[num, num2 + 1].inActive() && Main.tile[num, num2 + 1].active() && Main.tileSolid[Main.tile[num, num2 + 1].type] && !Main.tileSolidTop[Main.tile[num, num2 + 1].type] && Main.tile[num, num2 + 1].slope() == 0 && !Main.tile[num, num2 + 1].halfBrick())
++					if (!tiles[num, num2 - 1].inActive() && tiles[num, num2 - 1].active() && solid[tiles[num, num2 - 1].type] && !solidTop[tiles[num, num2 - 1].type] && tiles[num, num2 - 1].slope() == 0 && !tiles[num, num2 - 1].halfBrick() && !tiles[num, num2 + 1].inActive() && tiles[num, num2 + 1].active() && solid[tiles[num, num2 + 1].type] && !solidTop[tiles[num, num2 + 1].type] && tiles[num, num2 + 1].slope() == 0 && !tiles[num, num2 + 1].halfBrick())
+ 					{
+ 						return false;
+ 					}
+@@ -462,25 +475,25 @@
+ 				else
+ 				{
+ 					num2 = ((num2 >= num4) ? (num2 - 1) : (num2 + 1));
+-					if (!(Main.tile[num - 1, num2]).IsValid)
++					if (!(tiles[num - 1, num2]).IsValid)
+ 					{
+ 						return false;
+ 					}
+-					if (!(Main.tile[num + 1, num2]).IsValid)
++					if (!(tiles[num + 1, num2]).IsValid)
+ 					{
+ 						return false;
+ 					}
+-					if (!Main.tile[num - 1, num2].inActive() && Main.tile[num - 1, num2].active() && Main.tileSolid[Main.tile[num - 1, num2].type] && !Main.tileSolidTop[Main.tile[num - 1, num2].type] && Main.tile[num - 1, num2].slope() == 0 && !Main.tile[num - 1, num2].halfBrick() && !Main.tile[num + 1, num2].inActive() && Main.tile[num + 1, num2].active() && Main.tileSolid[Main.tile[num + 1, num2].type] && !Main.tileSolidTop[Main.tile[num + 1, num2].type] && Main.tile[num + 1, num2].slope() == 0 && !Main.tile[num + 1, num2].halfBrick())
++					if (!tiles[num - 1, num2].inActive() && tiles[num - 1, num2].active() && solid[tiles[num - 1, num2].type] && !solidTop[tiles[num - 1, num2].type] && tiles[num - 1, num2].slope() == 0 && !tiles[num - 1, num2].halfBrick() && !tiles[num + 1, num2].inActive() && tiles[num + 1, num2].active() && solid[tiles[num + 1, num2].type] && !solidTop[tiles[num + 1, num2].type] && tiles[num + 1, num2].slope() == 0 && !tiles[num + 1, num2].halfBrick())
+ 					{
+ 						return false;
+ 					}
+ 				}
+-				if (!(Main.tile[num, num2]).IsValid)
++				if (!(tiles[num, num2]).IsValid)
+ 				{
+ 					return false;
+ 				}
+ 			}
+-			while (Main.tile[num, num2].inActive() || !Main.tile[num, num2].active() || !Main.tileSolid[Main.tile[num, num2].type] || Main.tileSolidTop[Main.tile[num, num2].type]);
++			while (tiles[num, num2].inActive() || !tiles[num, num2].active() || !solid[tiles[num, num2].type] || solidTop[tiles[num, num2].type]);
+ 			return false;
+ 		}
+ 		catch
+--- /dev/null
++++ b/candidate/Terraria/WorldTargetSource.cs
+@@ -0,0 +1,45 @@
++using System;
++using Microsoft.Xna.Framework;
++using Terraria.ID;
++
++namespace Terraria;
++
++/// <summary>Non-owning view of one authoritative entity pool and its collision map. Slots retain native indexing.</summary>
++public readonly struct WorldTargetSource
++{
++    internal readonly TileMap Tiles;
++    internal readonly int Width, Height;
++    internal readonly bool[] Solid, SolidTop;
++    internal readonly Player[] Players;
++    internal readonly NPC[] Npcs;
++    internal readonly Projectile[] Projectiles;
++    internal int PlayerCount => Math.Min(255, Players.Length);
++    internal int NpcCount => Math.Min(InitData.MaxNPCs, Npcs.Length);
++
++    public WorldTargetSource(TileMap tiles, int width, int height, bool[] solid, bool[] solidTop,
++        Player[] players, NPC[] npcs, Projectile[] projectiles)
++    {
++        Tiles = tiles; Width = width; Height = height; Solid = solid; SolidTop = solidTop;
++        Players = players; Npcs = npcs; Projectiles = projectiles;
++    }
++
++    internal static WorldTargetSource Primary() => new(Main.tile, Main.maxTilesX, Main.maxTilesY, Main.tileSolid, Main.tileSolidTop,
++        Main.player, Main.npc, Main.projectile);
++
++    internal void Validate()
++    {
++        ArgumentNullException.ThrowIfNull(Tiles);
++        ArgumentNullException.ThrowIfNull(Solid);
++        ArgumentNullException.ThrowIfNull(SolidTop);
++        ArgumentNullException.ThrowIfNull(Players);
++        ArgumentNullException.ThrowIfNull(Npcs);
++        ArgumentNullException.ThrowIfNull(Projectiles);
++        if (Width <= 1 || Height <= 40 || Width > Tiles.Width || Height > Tiles.Height ||
++            Solid.Length < TileID.Count || SolidTop.Length < TileID.Count || Players.Length > 256 ||
++            Npcs.Length > InitData.MaxNPCs + 1 || Projectiles.Length > 1001)
++            throw new ArgumentException("Invalid native world target source.");
++    }
++
++    internal bool CanHit(Vector2 first, int width1, int height1, Vector2 second, int width2, int height2) =>
++        Collision.CanHitCore(Tiles, Width, Height, Solid, SolidTop, first.ToPoint(), width1, height1, second.ToPoint(), width2, height2);
++}
+--- a/original/Terraria/NPC.cs
++++ b/candidate/Terraria/NPC.cs
+@@ -78362,43 +78362,49 @@
+ 	}
+ 
+ 	public void TargetClosest(bool faceTarget = true)
++		=> TargetClosestCore(WorldTargetSource.Primary(), Main.EverLastingTicker, faceTarget, false, true);
++
++	public void TargetClosest_WOF(bool faceTarget = true)
++		=> TargetClosestCore(WorldTargetSource.Primary(), Main.EverLastingTicker, faceTarget, true, true);
++
++	/// <summary>Search only the supplied world's players and tank pets. Returns false when none is eligible.</summary>
++	public bool TryTargetClosest(WorldTargetSource source, ulong tick, bool faceTarget = true, bool requireGross = false)
++	{
++		source.Validate();
++		return TargetClosestCore(source, tick, faceTarget, requireGross, false);
++	}
++
++	private bool TargetClosestCore(in WorldTargetSource source, ulong tick, bool faceTarget, bool requireGross, bool legacyFallback)
+ 	{
+ 		float distance = 0f;
+ 		float realDist = 0f;
+-		bool t = false;
++		bool found = false;
+ 		int tankTarget = -1;
+-		for (int i = 0; i < 255; i++)
+-		{
+-			if (Main.player[i].active && !Main.player[i].dead && !Main.player[i].ghost)
+-			{
+-				TryTrackingTarget(ref distance, ref realDist, ref t, ref tankTarget, i);
+-			}
+-		}
+-		SetTargetTrackingValues(faceTarget, realDist, tankTarget);
++		int count = source.PlayerCount;
++		for (int i = 0; i < count; i++)
++		{
++			Player player = source.Players[i];
++			if (player != null && player.active && !player.dead && !player.ghost && (!requireGross || player.gross))
++				TryTrackingTarget(source, ref distance, ref realDist, ref found, ref tankTarget, i);
++		}
++		if (!found && !legacyFallback)
++		{
++			if (target != 255) netUpdate = true;
++			target = 255;
++			targetRect = Rectangle.Empty;
++			targetSetFrame = tick;
++			return false;
++		}
++		SetTargetTrackingValues(source, tick, faceTarget, realDist, tankTarget);
++		return found;
+ 	}
+ 
+-	public void TargetClosest_WOF(bool faceTarget = true)
++	private void TryTrackingTarget(in WorldTargetSource source, ref float distance, ref float realDist, ref bool t, ref int tankTarget, int j)
+ 	{
+-		float distance = 0f;
+-		float realDist = 0f;
+-		bool t = false;
+-		int tankTarget = -1;
+-		for (int i = 0; i < 255; i++)
+-		{
+-			if (Main.player[i].active && !Main.player[i].dead && !Main.player[i].ghost && Main.player[i].gross)
+-			{
+-				TryTrackingTarget(ref distance, ref realDist, ref t, ref tankTarget, i);
+-			}
+-		}
+-		SetTargetTrackingValues(faceTarget, realDist, tankTarget);
+-	}
+-
+-	private void TryTrackingTarget(ref float distance, ref float realDist, ref bool t, ref int tankTarget, int j)
+-	{
+-		Vector2 center = Main.player[j].Center;
++		Vector2 center = source.Players[j].Center;
+ 		float num = Math.Abs(center.X - base.Center.X) + Math.Abs(center.Y - base.Center.Y);
+-		float num2 = num - (float)Main.player[j].aggro;
+-		if (Main.player[j].npcTypeNoAggro[type] && direction != 0)
++		float num2 = num - (float)source.Players[j].aggro;
++		if (source.Players[j].npcTypeNoAggro[type] && direction != 0)
+ 		{
+ 			num2 += 1000f;
+ 		}
+@@ -78410,24 +78416,24 @@
+ 			distance = num2;
+ 			target = j;
+ 		}
+-		if (Main.player[j].tankPet >= 0 && !Main.player[j].npcTypeNoAggro[type])
+-		{
+-			int tankPet = Main.player[j].tankPet;
+-			Vector2 center2 = Main.projectile[tankPet].Center;
++		if (source.Players[j].tankPet >= 0 && source.Players[j].tankPet < source.Projectiles.Length && !source.Players[j].npcTypeNoAggro[type] && source.Projectiles[source.Players[j].tankPet] != null)
++		{
++			int tankPet = source.Players[j].tankPet;
++			Vector2 center2 = source.Projectiles[tankPet].Center;
+ 			float num3 = Math.Abs(center2.X - base.Center.X) + Math.Abs(center2.Y - base.Center.Y);
+ 			num3 -= 200f;
+-			if (num3 < distance && num3 < 200f && Collision.CanHit(base.Center, 1, 1, Main.projectile[tankPet].Center, 1, 1))
++			if (num3 < distance && num3 < 200f && source.CanHit(base.Center, 1, 1, source.Projectiles[tankPet].Center, 1, 1))
+ 			{
+ 				tankTarget = tankPet;
+ 			}
+ 		}
+ 	}
+ 
+-	private void SetTargetTrackingValues(bool faceTarget, float realDist, int tankTarget)
++	private void SetTargetTrackingValues(in WorldTargetSource source, ulong tick, bool faceTarget, float realDist, int tankTarget)
+ 	{
+ 		if (tankTarget >= 0)
+ 		{
+-			targetRect = new Rectangle((int)Main.projectile[tankTarget].position.X, (int)Main.projectile[tankTarget].position.Y, Main.projectile[tankTarget].width, Main.projectile[tankTarget].height);
++			targetRect = new Rectangle((int)source.Projectiles[tankTarget].position.X, (int)source.Projectiles[tankTarget].position.Y, source.Projectiles[tankTarget].width, source.Projectiles[tankTarget].height);
+ 			direction = 1;
+ 			if ((float)(targetRect.X + targetRect.Width / 2) < position.X + (float)(width / 2))
+ 			{
+@@ -78445,21 +78451,21 @@
+ 			{
+ 				target = 0;
+ 			}
+-			targetRect = new Rectangle((int)Main.player[target].position.X, (int)Main.player[target].position.Y, Main.player[target].width, Main.player[target].height);
+-			if (Main.player[target].dead)
++			targetRect = new Rectangle((int)source.Players[target].position.X, (int)source.Players[target].position.Y, source.Players[target].width, source.Players[target].height);
++			if (source.Players[target].dead)
+ 			{
+ 				faceTarget = false;
+ 			}
+-			if (Main.player[target].npcTypeNoAggro[type] && direction != 0)
++			if (source.Players[target].npcTypeNoAggro[type] && direction != 0)
+ 			{
+ 				faceTarget = false;
+ 			}
+ 			if (faceTarget)
+ 			{
+-				_ = Main.player[target].aggro;
+-				_ = (Main.player[target].height + Main.player[target].width + height + width) / 4;
++				_ = source.Players[target].aggro;
++				_ = (source.Players[target].height + source.Players[target].width + height + width) / 4;
+ 				bool flag = oldTarget >= 0 && oldTarget <= 254;
+-				bool num = Main.player[target].itemAnimation == 0 && Main.player[target].aggro < 0;
++				bool num = source.Players[target].itemAnimation == 0 && source.Players[target].aggro < 0;
+ 				bool flag2 = !boss;
+ 				if (!(num && flag && flag2))
+ 				{
+@@ -78492,7 +78498,7 @@
+ 		{
+ 			netUpdate = true;
+ 		}
+-		targetSetFrame = Main.EverLastingTicker;
++		targetSetFrame = tick;
+ 	}
+ 
+ 	public bool DoesntDespawnToInactivityAndCountsNPCSlots()
+--- a/original/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -46418,17 +46418,30 @@
+ 	}
+ 
+ 	public static int FindTargetWithLineOfSight(Entity targeter, float maxRange = 800f, ICollection<int> ignoreTargets = null)
++		=> FindTargetWithLineOfSightCore(WorldTargetSource.Primary(), targeter, maxRange, ignoreTargets);
++
++	public static int FindTargetWithLineOfSight(WorldTargetSource source, Entity targeter, float maxRange = 800f, ICollection<int> ignoreTargets = null)
++	{
++		source.Validate();
++		ArgumentNullException.ThrowIfNull(targeter);
++		if (targeter is Projectile projectile && projectile.localNPCImmunity.Length < source.NpcCount)
++			throw new ArgumentException("Projectile immunity table does not cover the supplied NPC slots.");
++		return FindTargetWithLineOfSightCore(source, targeter, maxRange, ignoreTargets);
++	}
++
++	private static int FindTargetWithLineOfSightCore(in WorldTargetSource source, Entity targeter, float maxRange, ICollection<int> ignoreTargets)
+ 	{
+ 		float num = maxRange;
+ 		int result = -1;
+ 		Projectile projectile = ((targeter is Projectile) ? ((Projectile)targeter) : null);
+-		for (int i = 0; i < Main.maxNPCs; i++)
++		for (int i = 0; i < source.NpcCount; i++)
+ 		{
+ 			if (ignoreTargets != null && ignoreTargets.Contains(i))
+ 			{
+ 				continue;
+ 			}
+-			NPC nPC = Main.npc[i];
++			NPC nPC = source.Npcs[i];
++			if (nPC == null) continue;
+ 			bool flag = nPC.CanBeChasedBy(targeter);
+ 			if (projectile != null && projectile.localNPCImmunity[i] != 0)
+ 			{
+@@ -46436,8 +46449,8 @@
+ 			}
+ 			if (flag)
+ 			{
+-				float num2 = targeter.Distance(Main.npc[i].Center);
+-				if (num2 < num && Collision.CanHit(targeter.position, targeter.width, targeter.height, nPC.position, nPC.width, nPC.height))
++				float num2 = targeter.Distance(source.Npcs[i].Center);
++				if (num2 < num && source.CanHit(targeter.position, targeter.width, targeter.height, nPC.position, nPC.width, nPC.height))
+ 				{
+ 					num = num2;
+ 					result = i;
+--- a/original/Terraria/WorldItem.cs
++++ b/candidate/Terraria/WorldItem.cs
+@@ -208,41 +208,7 @@
+ 		}
+ 		else
+ 		{
+-			float num3 = NPC.sWidth;
+-			for (int i = 0; i < 255; i++)
+-			{
+-				if (grabDelayTime > 0 && grabDelayPlayer == i)
+-				{
+-					continue;
+-				}
+-				Player player = Main.player[i];
+-				if (!player.active || player.dead)
+-				{
+-					continue;
+-				}
+-				Player.ItemSpaceStatus status = player.ItemSpace(this);
+-				if (player.CanPullItem(this, status))
+-				{
+-					float num4 = Math.Abs(player.position.X + (float)(player.width / 2) - position.X - (float)(width / 2)) + Math.Abs(player.position.Y + (float)(player.height / 2) - position.Y - (float)height);
+-					if (player.manaMagnet && (type == 184 || type == 1735 || type == 1868))
+-					{
+-						num4 -= (float)Item.manaGrabRange;
+-					}
+-					if (player.lifeMagnet && (type == 58 || type == 1734 || type == 1867))
+-					{
+-						num4 -= (float)Item.lifeGrabRange;
+-					}
+-					if (type == 4143)
+-					{
+-						num4 -= (float)Item.manaGrabRange;
+-					}
+-					if (num3 > num4)
+-					{
+-						num3 = num4;
+-						num2 = i;
+-					}
+-				}
+-			}
++			num2 = FindOwnerCandidateCore(Main.player, 255, NPC.sWidth);
+ 			if (Main.netMode != 0 && num2 != 255)
+ 			{
+ 				Player obj = Main.player[num2];
+@@ -277,6 +243,54 @@
+ 		{
+ 			ReserveFor(num2);
+ 		}
++	}
++
++	/// <summary>Only selects a candidate from this world's players; does not reserve or send an item.</summary>
++	public int FindOwnerCandidate(Player[] players, float maxDistance)
++	{
++		ArgumentNullException.ThrowIfNull(players);
++		return FindOwnerCandidateCore(players, Math.Min(255, players.Length), maxDistance);
++	}
++
++	private int FindOwnerCandidateCore(Player[] players, int count, float maxDistance)
++	{
++		float num3 = maxDistance;
++		int num2 = 255;
++		for (int i = 0; i < count; i++)
++		{
++			if (grabDelayTime > 0 && grabDelayPlayer == i)
++			{
++				continue;
++			}
++			Player player = players[i];
++			if (player == null || !player.active || player.dead)
++			{
++				continue;
++			}
++			Player.ItemSpaceStatus status = player.ItemSpace(this);
++			if (player.CanPullItem(this, status))
++			{
++				float num4 = Math.Abs(player.position.X + (float)(player.width / 2) - position.X - (float)(width / 2)) + Math.Abs(player.position.Y + (float)(player.height / 2) - position.Y - (float)height);
++				if (player.manaMagnet && (type == 184 || type == 1735 || type == 1868))
++				{
++					num4 -= (float)Item.manaGrabRange;
++				}
++				if (player.lifeMagnet && (type == 58 || type == 1734 || type == 1867))
++				{
++					num4 -= (float)Item.lifeGrabRange;
++				}
++				if (type == 4143)
++				{
++					num4 -= (float)Item.manaGrabRange;
++				}
++				if (num3 > num4)
++				{
++					num3 = num4;
++					num2 = i;
++				}
++			}
++		}
++		return num2;
+ 	}
+ 
+ 	public void ReserveFor(int player, int timeToKeepReservation = 15)

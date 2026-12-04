@@ -1,0 +1,426 @@
+--- /dev/null
++++ b/candidate/Terraria/WorldSectionSource.cs
+@@ -0,0 +1,54 @@
++using System;
++using System.Collections.Generic;
++using Microsoft.Xna.Framework;
++using Terraria.DataStructures;
++using Terraria.ID;
++
++namespace Terraria;
++
++/// <summary>References one authoritative world's tiles and registered objects. Does not copy or switch native global state.</summary>
++public readonly struct WorldSectionSource
++{
++    internal readonly TileMap Tiles;
++    internal readonly int Width, Height;
++    internal readonly Chest[] Chests;
++    internal readonly Sign[] Signs;
++    internal readonly Dictionary<Point, Chest> ChestsByPosition;
++    internal readonly Dictionary<Point16, TileEntity> EntitiesByPosition;
++    internal readonly Dictionary<int, TileEntity> EntitiesById;
++    internal readonly bool[] FrameImportant, SignTypes;
++
++    public WorldSectionSource(TileMap tiles, int width, int height, Chest[] chests, Sign[] signs,
++        Dictionary<Point, Chest> chestsByPosition, Dictionary<Point16, TileEntity> entitiesByPosition,
++        Dictionary<int, TileEntity> entitiesById, bool[] frameImportant, bool[] signTypes)
++    {
++        Tiles = tiles; Width = width; Height = height; Chests = chests; Signs = signs;
++        ChestsByPosition = chestsByPosition; EntitiesByPosition = entitiesByPosition; EntitiesById = entitiesById;
++        FrameImportant = frameImportant; SignTypes = signTypes;
++    }
++
++    internal static WorldSectionSource Primary() => new(Main.tile, Main.maxTilesX, Main.maxTilesY, Main.chest, Main.sign,
++        Chest._chestsByCoords, TileEntity.ByPosition, TileEntity.ByID, Main.tileFrameImportant, Main.tileSign);
++
++    internal int FindChest(int x, int y) => ChestsByPosition.TryGetValue(new Point(x, y), out Chest chest) ? chest.index : -1;
++    internal int ReadSign(int x, int y) => Sign.ReadSignCore(Tiles, Signs, SignTypes, x, y, true);
++    internal int FindEntity<T>(int x, int y) where T : TileEntity =>
++        EntitiesByPosition.TryGetValue(new Point16(x, y), out TileEntity entity) && entity is T ? entity.ID : -1;
++
++    internal void Validate(int x, int y, int width, int height)
++    {
++        ArgumentNullException.ThrowIfNull(Tiles);
++        ArgumentNullException.ThrowIfNull(Chests);
++        ArgumentNullException.ThrowIfNull(Signs);
++        ArgumentNullException.ThrowIfNull(ChestsByPosition);
++        ArgumentNullException.ThrowIfNull(EntitiesByPosition);
++        ArgumentNullException.ThrowIfNull(EntitiesById);
++        ArgumentNullException.ThrowIfNull(FrameImportant);
++        ArgumentNullException.ThrowIfNull(SignTypes);
++        if (Width <= 0 || Height <= 0 || Width > Tiles.Width || Height > Tiles.Height ||
++            x < 0 || y < 0 || width <= 0 || height <= 0 || width > 200 || height > 150 ||
++            x > Width - width || y > Height - height || Chests.Length > 8000 || Signs.Length > 32000 ||
++            FrameImportant.Length < TileID.Count || SignTypes.Length < TileID.Count)
++            throw new ArgumentException("Invalid world section source or bounds.");
++    }
++}
+--- a/original/Terraria/Sign.cs
++++ b/candidate/Terraria/Sign.cs
+@@ -11,32 +11,43 @@
+ 	public string text;
+ 
+ 	public static void KillSign(int x, int y)
++		=> KillSignCore(Main.sign, x, y);
++
++	public static void KillSign(Sign[] signs, int x, int y) => KillSignCore(signs, x, y);
++
++	private static void KillSignCore(Sign[] signs, int x, int y)
+ 	{
+-		for (int i = 0; i < 32000; i++)
++		for (int i = 0; i < signs.Length; i++)
+ 		{
+-			if (Main.sign[i] != null && Main.sign[i].x == x && Main.sign[i].y == y)
++			if (signs[i] != null && signs[i].x == x && signs[i].y == y)
+ 			{
+-				Main.sign[i] = null;
++				signs[i] = null;
+ 			}
+ 		}
+ 	}
+ 
+ 	public static int ReadSign(int i, int j, bool CreateIfMissing = true)
++		=> ReadSignCore(Main.tile, Main.sign, Main.tileSign, i, j, CreateIfMissing);
++
++	public static int ReadSign(TileMap tiles, Sign[] signs, bool[] signTypes, int i, int j, bool createIfMissing = true)
++		=> ReadSignCore(tiles, signs, signTypes, i, j, createIfMissing);
++
++	internal static int ReadSignCore(TileMap tiles, Sign[] signs, bool[] signTypes, int i, int j, bool CreateIfMissing)
+ 	{
+-		int num = Main.tile[i, j].frameX / 18;
+-		int num2 = Main.tile[i, j].frameY / 18;
++		int num = tiles[i, j].frameX / 18;
++		int num2 = tiles[i, j].frameY / 18;
+ 		num %= 2;
+ 		int num3 = i - num;
+ 		int num4 = j - num2;
+-		if (!Main.tileSign[Main.tile[num3, num4].type])
++		if (!signTypes[tiles[num3, num4].type])
+ 		{
+-			KillSign(num3, num4);
++			KillSignCore(signs, num3, num4);
+ 			return -1;
+ 		}
+ 		int num5 = -1;
+-		for (int k = 0; k < 32000; k++)
++		for (int k = 0; k < signs.Length; k++)
+ 		{
+-			if (Main.sign[k] != null && Main.sign[k].x == num3 && Main.sign[k].y == num4)
++			if (signs[k] != null && signs[k].x == num3 && signs[k].y == num4)
+ 			{
+ 				num5 = k;
+ 				break;
+@@ -44,15 +55,15 @@
+ 		}
+ 		if (num5 < 0 && CreateIfMissing)
+ 		{
+-			for (int l = 0; l < 32000; l++)
++			for (int l = 0; l < signs.Length; l++)
+ 			{
+-				if (Main.sign[l] == null)
++				if (signs[l] == null)
+ 				{
+ 					num5 = l;
+-					Main.sign[l] = new Sign();
+-					Main.sign[l].x = num3;
+-					Main.sign[l].y = num4;
+-					Main.sign[l].text = "";
++					signs[l] = new Sign();
++					signs[l].x = num3;
++					signs[l].y = num4;
++					signs[l].text = "";
+ 					break;
+ 				}
+ 			}
+--- a/original/Terraria/Chest.cs
++++ b/candidate/Terraria/Chest.cs
+@@ -105,10 +105,12 @@
+ 		return chest;
+ 	}
+ 
+-	public static void Assign(Chest chest)
+-	{
+-		Main.chest[chest.index] = chest;
+-		_chestsByCoords[new Point(chest.x, chest.y)] = chest;
++	public static void Assign(Chest chest) => Assign(Main.chest, _chestsByCoords, chest);
++
++	public static void Assign(Chest[] chests, Dictionary<Point, Chest> byPosition, Chest chest)
++	{
++		chests[chest.index] = chest;
++		byPosition[new Point(chest.x, chest.y)] = chest;
+ 	}
+ 
+ 	public void Resize(int newSize)
+@@ -125,14 +127,16 @@
+ 		}
+ 	}
+ 
+-	public static void RemoveChest(int chestIndex)
+-	{
+-		Chest chest = Main.chest[chestIndex];
++	public static void RemoveChest(int chestIndex) => RemoveChest(Main.chest, _chestsByCoords, chestIndex);
++
++	public static void RemoveChest(Chest[] chests, Dictionary<Point, Chest> byPosition, int chestIndex)
++	{
++		Chest chest = chests[chestIndex];
+ 		if (chest != null)
+ 		{
+-			_chestsByCoords.Remove(new Point(chest.x, chest.y));
+-		}
+-		Main.chest[chestIndex] = null;
++			byPosition.Remove(new Point(chest.x, chest.y));
++		}
++		chests[chestIndex] = null;
+ 	}
+ 
+ 	public static Chest CreateBank(int index)
+@@ -519,12 +523,14 @@
+ 		return -1;
+ 	}
+ 
+-	public static int FindEmptyChest(int x, int y, int type = 21, int style = 0, int direction = 1, int alternate = 0)
++	public static int FindEmptyChest(int x, int y, int type = 21, int style = 0, int direction = 1, int alternate = 0) => FindEmptyChest(Main.chest, x, y);
++
++	public static int FindEmptyChest(Chest[] chests, int x, int y)
+ 	{
+ 		int num = -1;
+-		for (int i = 0; i < 8000; i++)
+-		{
+-			Chest chest = Main.chest[i];
++		for (int i = 0; i < chests.Length; i++)
++		{
++			Chest chest = chests[i];
+ 			if (chest != null)
+ 			{
+ 				if (chest.x == x && chest.y == y)
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -2062,6 +2062,37 @@
+ 	}
+ 
+ 	public static void CompressTileBlock_Inner(BinaryWriter writer, int xStart, int yStart, int width, int height)
++		=> CompressTileBlockCore(WorldSectionSource.Primary(), writer, xStart, yStart, width, height, _compressChestList, _compressSignList, _compressEntities);
++
++	// Explicit source bypasses the primary-world hook/cache and owns independent scratch buffers.
++	// The caller must keep the source stable for this operation on the game thread.
++	public static void CompressTileBlock(WorldSectionSource source, int xStart, int yStart, short width, short height, Stream stream)
++	{
++		source.Validate(xStart, yStart, width, height);
++		using DeflateStream output = new DeflateStream(stream, CompressionMode.Compress, leaveOpen: true);
++		BinaryWriter writer = new BinaryWriter(output);
++		writer.Write(xStart);
++		writer.Write(yStart);
++		writer.Write(width);
++		writer.Write(height);
++		var pool = System.Buffers.ArrayPool<short>.Shared;
++		short[] chests = pool.Rent(8000), signs = null, entities = null;
++		try
++		{
++			signs = pool.Rent(32000);
++			entities = pool.Rent(1000);
++			CompressTileBlockCore(source, writer, xStart, yStart, width, height, chests.AsSpan(0, 8000), signs.AsSpan(0, 32000), entities.AsSpan(0, 1000));
++		}
++		finally
++		{
++			pool.Return(chests);
++			if (signs != null) pool.Return(signs);
++			if (entities != null) pool.Return(entities);
++		}
++	}
++
++	private static void CompressTileBlockCore(in WorldSectionSource source, BinaryWriter writer, int xStart, int yStart, int width, int height,
++		Span<short> chestScratch, Span<short> signScratch, Span<short> entityScratch)
+ 	{
+ 		short num = 0;
+ 		short num2 = 0;
+@@ -2076,7 +2107,7 @@
+ 		{
+ 			for (int j = xStart; j < xStart + width; j++)
+ 			{
+-				Tile tile2 = Main.tile[j, i];
++				Tile tile2 = source.Tiles[j, i];
+ 				if (tile2.isTheSameAs(tile) && TileID.Sets.AllowsSaveCompressionBatching[tile2.type])
+ 				{
+ 					num4++;
+@@ -2121,119 +2152,119 @@
+ 					}
+ 					if (TileID.Sets.BasicChest[tile2.type] && tile2.frameX % 36 == 0 && tile2.frameY % 36 == 0)
+ 					{
+-						short num7 = (short)Chest.FindChest(j, i);
++						short num7 = (short)source.FindChest(j, i);
+ 						if (num7 != -1)
+ 						{
+-							_compressChestList[num] = num7;
++							chestScratch[num] = num7;
+ 							num++;
+ 						}
+ 					}
+ 					if (tile2.type == 88 && tile2.frameX % 54 == 0 && tile2.frameY % 36 == 0)
+ 					{
+-						short num8 = (short)Chest.FindChest(j, i);
++						short num8 = (short)source.FindChest(j, i);
+ 						if (num8 != -1)
+ 						{
+-							_compressChestList[num] = num8;
++							chestScratch[num] = num8;
+ 							num++;
+ 						}
+ 					}
+ 					if (tile2.type == 85 && tile2.frameX % 36 == 0 && tile2.frameY % 36 == 0)
+ 					{
+-						short num9 = (short)Sign.ReadSign(j, i);
++						short num9 = (short)source.ReadSign(j, i);
+ 						if (num9 != -1)
+ 						{
+-							_compressSignList[num2++] = num9;
++							signScratch[num2++] = num9;
+ 						}
+ 					}
+ 					if (tile2.type == 55 && tile2.frameX % 36 == 0 && tile2.frameY % 36 == 0)
+ 					{
+-						short num10 = (short)Sign.ReadSign(j, i);
++						short num10 = (short)source.ReadSign(j, i);
+ 						if (num10 != -1)
+ 						{
+-							_compressSignList[num2++] = num10;
++							signScratch[num2++] = num10;
+ 						}
+ 					}
+ 					if (tile2.type == 425 && tile2.frameX % 36 == 0 && tile2.frameY % 36 == 0)
+ 					{
+-						short num11 = (short)Sign.ReadSign(j, i);
++						short num11 = (short)source.ReadSign(j, i);
+ 						if (num11 != -1)
+ 						{
+-							_compressSignList[num2++] = num11;
++							signScratch[num2++] = num11;
+ 						}
+ 					}
+ 					if (tile2.type == 573 && tile2.frameX % 36 == 0 && tile2.frameY % 36 == 0)
+ 					{
+-						short num12 = (short)Sign.ReadSign(j, i);
++						short num12 = (short)source.ReadSign(j, i);
+ 						if (num12 != -1)
+ 						{
+-							_compressSignList[num2++] = num12;
++							signScratch[num2++] = num12;
+ 						}
+ 					}
+ 					if (tile2.type == 378 && tile2.frameX % 36 == 0 && tile2.frameY == 0)
+ 					{
+-						int num13 = TileEntityType<TETrainingDummy>.Find(j, i);
++						int num13 = source.FindEntity<TETrainingDummy>(j, i);
+ 						if (num13 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num13;
++							entityScratch[num3++] = (short)num13;
+ 						}
+ 					}
+ 					if (tile2.type == 395 && tile2.frameX % 36 == 0 && tile2.frameY == 0)
+ 					{
+-						int num14 = TileEntityType<TEItemFrame>.Find(j, i);
++						int num14 = source.FindEntity<TEItemFrame>(j, i);
+ 						if (num14 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num14;
++							entityScratch[num3++] = (short)num14;
+ 						}
+ 					}
+ 					if (tile2.type == 698 && tile2.frameX % 18 == 0 && tile2.frameY == 0)
+ 					{
+-						int num15 = TileEntityType<TEDeadCellsDisplayJar>.Find(j, i);
++						int num15 = source.FindEntity<TEDeadCellsDisplayJar>(j, i);
+ 						if (num15 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num15;
++							entityScratch[num3++] = (short)num15;
+ 						}
+ 					}
+ 					if (tile2.type == 520 && tile2.frameX % 18 == 0 && tile2.frameY == 0)
+ 					{
+-						int num16 = TileEntityType<TEFoodPlatter>.Find(j, i);
++						int num16 = source.FindEntity<TEFoodPlatter>(j, i);
+ 						if (num16 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num16;
++							entityScratch[num3++] = (short)num16;
+ 						}
+ 					}
+ 					if (tile2.type == 471 && tile2.frameX % 54 == 0 && tile2.frameY == 0)
+ 					{
+-						int num17 = TileEntityType<TEWeaponsRack>.Find(j, i);
++						int num17 = source.FindEntity<TEWeaponsRack>(j, i);
+ 						if (num17 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num17;
++							entityScratch[num3++] = (short)num17;
+ 						}
+ 					}
+ 					if (tile2.type == 470 && tile2.frameX % 36 == 0 && tile2.frameY == 0)
+ 					{
+-						int num18 = TileEntityType<TEDisplayDoll>.Find(j, i);
++						int num18 = source.FindEntity<TEDisplayDoll>(j, i);
+ 						if (num18 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num18;
++							entityScratch[num3++] = (short)num18;
+ 						}
+ 					}
+ 					if (tile2.type == 475 && tile2.frameX % 54 == 0 && tile2.frameY == 0)
+ 					{
+-						int num19 = TileEntityType<TEHatRack>.Find(j, i);
++						int num19 = source.FindEntity<TEHatRack>(j, i);
+ 						if (num19 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num19;
++							entityScratch[num3++] = (short)num19;
+ 						}
+ 					}
+ 					if (tile2.type == 597 && tile2.frameX % 54 == 0 && tile2.frameY % 72 == 0)
+ 					{
+-						int num20 = TileEntityType<TETeleportationPylon>.Find(j, i);
++						int num20 = source.FindEntity<TETeleportationPylon>(j, i);
+ 						if (num20 != -1)
+ 						{
+-							_compressEntities[num3++] = (short)num20;
+-						}
+-					}
+-					if (Main.tileFrameImportant[tile2.type])
++							entityScratch[num3++] = (short)num20;
++						}
++					}
++					if (source.FrameImportant[tile2.type])
+ 					{
+ 						array[num5] = (byte)(tile2.frameX & 0xFF);
+ 						num5++;
+@@ -2367,8 +2398,8 @@
+ 		writer.Write(num);
+ 		for (int k = 0; k < num; k++)
+ 		{
+-			Chest chest = Main.chest[_compressChestList[k]];
+-			writer.Write(_compressChestList[k]);
++			Chest chest = source.Chests[chestScratch[k]];
++			writer.Write(chestScratch[k]);
+ 			writer.Write((short)chest.x);
+ 			writer.Write((short)chest.y);
+ 			writer.Write(chest.name);
+@@ -2376,8 +2407,8 @@
+ 		writer.Write(num2);
+ 		for (int l = 0; l < num2; l++)
+ 		{
+-			Sign sign = Main.sign[_compressSignList[l]];
+-			writer.Write(_compressSignList[l]);
++			Sign sign = source.Signs[signScratch[l]];
++			writer.Write(signScratch[l]);
+ 			writer.Write((short)sign.x);
+ 			writer.Write((short)sign.y);
+ 			writer.Write(sign.text);
+@@ -2385,7 +2416,7 @@
+ 		writer.Write(num3);
+ 		for (int m = 0; m < num3; m++)
+ 		{
+-			TileEntity.Write(writer, TileEntity.ByID[_compressEntities[m]]);
++			TileEntity.Write(writer, source.EntitiesById[entityScratch[m]]);
+ 		}
+ 	}
+ 

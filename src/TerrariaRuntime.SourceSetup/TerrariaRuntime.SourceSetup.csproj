@@ -18,5 +18,12 @@
                       LogicalName="SourceSetup.Compatibility.%(Filename)%(Extension)" />
     <Compile Remove="compatibility/*.cs" />
     <EmbeddedResource Include="compatibility/*.cs" LogicalName="SourceSetup.Compatibility.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../TerrariaRuntime.Scripts/Shims/SteelSeries/**/*.cs"
+                      LogicalName="SourceSetup.SteelSeries.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../TerrariaRuntime.Scripts/Shims/Xna/**/*.cs"
+                      Exclude="../TerrariaRuntime.Scripts/Shims/Xna/Redirect.Server.cs"
+                      LogicalName="SourceSetup.Xna.%(Filename)%(Extension)" />
+    <Compile Remove="compatibility-headless/*.cs" />
+    <EmbeddedResource Include="compatibility-headless/*.cs" LogicalName="SourceSetup.Xna.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

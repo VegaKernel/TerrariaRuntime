@@ -6,7 +6,8 @@ namespace TerrariaRuntime.SourceSetup;
 internal static class CandidateVerification
 {
     public static bool Check(SourceWorkspace workspace, bool verifyLifecycleHooks = false, bool verifyHostHooks = false,
-        bool verifyProviderPilot = false, bool verifyVegaHooks = false, bool verifyContinuations = false, bool verifySoa = false)
+        bool verifyProviderPilot = false, bool verifyVegaHooks = false, bool verifyContinuations = false, bool verifySoa = false,
+        bool verifyHosted = false)
     {
         ServerDecompilation.VerifyInput(workspace.Input);
         using var original = ModuleDefinition.ReadModule(workspace.Input);
@@ -30,6 +31,24 @@ internal static class CandidateVerification
             }
             Console.WriteLine("Verified net11.0 target and approved Newtonsoft.Json resource replacement.");
         }
+        if (verifySoa)
+        {
+            if ((candidate.GetType("TerrariaRuntime.EmbeddedWorldHost") != null) != verifyHosted)
+            {
+                Console.WriteLine("The hosted experiment must be built and verified with the explicit hosted profile, never the release profile.");
+                return false;
+            }
+            if (!sourceResources.Remove(IntegratedReLogic.ResourceName) || candidateResources.ContainsKey(IntegratedReLogic.ResourceName) ||
+                candidate.AssemblyReferences.Any(x => x.Name is "ReLogic" or "System.Windows.Forms" or "FNA") ||
+                candidate.GetType("ReLogic.OS.Platform") == null || candidate.GetType("ReLogic.Threading.FastParallel") == null ||
+                candidate.GetType("Microsoft.Xna.Framework.Vector2") is not { IsValueType: true } ||
+                candidate.GetType("Microsoft.Xna.Framework.Color") is not { IsValueType: true })
+            {
+                Console.WriteLine("Source SoA candidate must own ReLogic/XNA without external or embedded desktop DLLs.");
+                return false;
+            }
+            Console.WriteLine("Verified integrated ReLogic/XNA and absence of external desktop references.");
+        }
         var mismatches = sourceResources.Where(pair => !candidateResources.TryGetValue(pair.Key, out string? hash) || hash != pair.Value)
             .Select(pair => pair.Key).ToArray();
         var sourceApi = PublicSurface(original);
@@ -49,7 +68,7 @@ internal static class CandidateVerification
             if (missing.Remove("field System.String Terraria.Main::statusText")) approved++;
         }
         bool providerValid = (!verifyProviderPilot || VerifyProviderPilot(candidate)) &&
-            (!verifySoa || VerifySoa(candidate));
+            (!verifySoa || (VerifySoa(candidate) && VerifyExplicitWorldCollision(candidate) && VerifyScopedWorldSources(candidate)));
         if (verifyProviderPilot && providerValid)
         {
             if (missing.Remove("field Terraria.Tile[0...,0...] Terraria.Main::tile")) approved++;
@@ -81,6 +100,61 @@ internal static class CandidateVerification
         ("bTileHeader2", "System.Byte"), ("bTileHeader3", "System.Byte"),
         ("frameX", "System.Int16"), ("frameY", "System.Int16")
     ];
+
+    private static bool VerifyExplicitWorldCollision(ModuleDefinition module)
+    {
+        var collision = module.GetType("Terraria.Collision");
+        if (collision is null) return false;
+        foreach (string name in new[] { "SolidCollision", "LavaCollision", "WetCollision", "TileCollision", "CanHit" })
+        {
+            var overload = collision.Methods.SingleOrDefault(m => m.Name == name && m.IsPublic &&
+                m.Parameters.Count > 0 && m.Parameters[0].ParameterType.FullName == "Terraria.TileMap");
+            var core = collision.Methods.SingleOrDefault(m => m.Name == name + "Core" && m.HasBody);
+            if (overload is null || core is null || core.Body.Instructions.Any(i =>
+                i.Operand is MemberReference member &&
+                (member.DeclaringType?.FullName == "Terraria.Main" ||
+                    (member is FieldReference && member.DeclaringType?.FullName == "Terraria.Collision"))))
+            {
+                Console.WriteLine("Invalid explicit world collision boundary: " + name);
+                return false;
+            }
+        }
+        Console.WriteLine("Explicit world collision boundaries: PASS");
+        return true;
+    }
+
+    private static bool VerifyScopedWorldSources(ModuleDefinition module)
+    {
+        (string Type, string Method)[] methods =
+        [
+            ("Terraria.NetMessage", "CompressTileBlockCore"),
+            ("Terraria.WorldSectionSource", "FindChest"),
+            ("Terraria.WorldSectionSource", "ReadSign"),
+            ("Terraria.WorldSectionSource", "FindEntity"),
+            ("Terraria.Sign", "ReadSignCore"),
+            ("Terraria.Sign", "KillSignCore"),
+            ("Terraria.NPC", "TargetClosestCore"),
+            ("Terraria.NPC", "TryTrackingTarget"),
+            ("Terraria.NPC", "SetTargetTrackingValues"),
+            ("Terraria.Projectile", "FindTargetWithLineOfSightCore"),
+            ("Terraria.WorldTargetSource", "CanHit"),
+            ("Terraria.WorldItem", "FindOwnerCandidateCore")
+        ];
+        foreach (var (type, name) in methods)
+        {
+            var method = module.GetType(type)?.Methods.SingleOrDefault(m => m.Name == name && m.HasBody);
+            if (method is null || method.Body.Instructions.Any(i => i.Operand is MemberReference member &&
+                (member.DeclaringType?.FullName == "Terraria.Main" ||
+                    (member is FieldReference && member.DeclaringType?.FullName == "Terraria.NetMessage" &&
+                        member.Name.StartsWith("_compress", StringComparison.Ordinal)))))
+            {
+                Console.WriteLine("Invalid scoped native world boundary: " + type + "::" + name);
+                return false;
+            }
+        }
+        Console.WriteLine("Scoped world sections and entity targets: PASS");
+        return true;
+    }
 
     private static bool VerifySoa(ModuleDefinition module)
     {

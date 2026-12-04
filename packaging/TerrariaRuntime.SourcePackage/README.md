@@ -9,4 +9,10 @@ replacement for TerrariaRuntime 1.x. The source setup, patch history and
 reproduction/test instructions are in the repository. The package contains
 runtime binaries, not original or decompiled game source files.
 
+The mathematical XNA types and ReLogic are integrated into the native server
+assembly in this source profile; FNA.dll, ReLogic.dll and System.Windows.Forms.dll
+are not external runtime dependencies. Native consumers compiled against the
+previous external type identities must be rebuilt. FNA and Mono.Xna notices
+are included under `licenses/` (upstream FNA 26.03).
+
 This is a dedicated-server prerelease, not a full Terraria client build.

@@ -1,10 +1,10 @@
 namespace TerrariaRuntime.SourceSetup;
 
-// An explicit, ordered qualification profile for the pinned server version.
-// This is not the production package build and never writes to Vega's layout.
+// An explicit, ordered source profile for the pinned server version.
+// The SoA profile feeds package qualification; it never writes to Vega's layout.
 internal static class SourceCandidateBuild
 {
-    public static async Task<int> AssembleAsync(string server, string path, string patchDirectory, CancellationToken token, bool forVega = false, bool soa = false)
+    public static async Task<int> AssembleAsync(string server, string path, string patchDirectory, CancellationToken token, bool forVega = false, bool soa = false, bool hosted = false)
     {
         string[] sourceHooks =
         [
@@ -52,7 +52,21 @@ internal static class SourceCandidateBuild
         ];
         if (forVega)
             net11Hooks = [.. net11Hooks, "070-native-provider-pilot-net11.patch"];
-        string[] soaPatches = soa ? ["106-soa-integrated-profile.patch", "107-soa-world-owner-lifetime.patch", "108-soa-presence-publication.patch"] : [];
+        string[] soaPatches = soa ?
+        [
+            "106-soa-integrated-profile.patch",
+            "107-soa-world-owner-lifetime.patch",
+            "108-soa-presence-publication.patch",
+            "109-soa-explicit-world-collision.patch",
+            "110-soa-explicit-world-movement.patch",
+            "111-soa-explicit-section-source.patch",
+            "112-soa-explicit-entity-targets.patch"
+        ] : [];
+        if (hosted)
+        {
+            if (!soa) throw new ArgumentException("The hosted experiment requires the source SoA profile.");
+            soaPatches = [.. soaPatches, "113-soa-embedded-world-host.patch"];
+        }
         foreach (string patch in soaPatches)
             if (!File.Exists(Path.Combine(patchDirectory, "..", "experimental", patch)))
                 throw new FileNotFoundException("Required SoA profile patch is missing.", patch);
@@ -69,11 +83,16 @@ internal static class SourceCandidateBuild
             await SourcePatches.ApplyAsync(workspace, Path.Combine(patchDirectory, patch), token);
         foreach (string patch in soaPatches)
             await SourcePatches.ApplyAsync(workspace, Path.Combine(patchDirectory, "..", "experimental", patch), token);
+        if (soa)
+        {
+            IntegratedReLogic.Prepare(workspace, token);
+            IntegratedXna.Prepare(workspace, token);
+        }
         int code = await BuildAsync(workspace, token);
         if (code != 0)
             return code;
         if (!CandidateVerification.Check(workspace, verifyLifecycleHooks: true, verifyHostHooks: true, verifyVegaHooks: true,
-            verifyProviderPilot: forVega && !soa, verifyContinuations: true, verifySoa: soa))
+            verifyProviderPilot: forVega && !soa, verifyContinuations: true, verifySoa: soa, verifyHosted: hosted))
             return 1;
         Console.WriteLine($"Experimental source-built server: {workspace.CandidateAssembly}");
         return 0;

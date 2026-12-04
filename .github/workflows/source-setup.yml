@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/TerrariaRuntime.SourceSetup/**'
       - 'src/TerrariaRuntime.Scripts/Shims/System.Windows.Forms/**'
+      - 'src/TerrariaRuntime.Scripts/Shims/Xna/**'
+      - 'src/TerrariaRuntime.Scripts/Shims/SteelSeries/**'
       - 'tests/SourceSetupSmoke.ps1'
       - 'tests/SourceSetupSoaSmoke.ps1'
       - 'tests/SourceSoaNativeDiagnostic.py'
@@ -27,6 +29,8 @@ on:
     paths:
       - 'src/TerrariaRuntime.SourceSetup/**'
       - 'src/TerrariaRuntime.Scripts/Shims/System.Windows.Forms/**'
+      - 'src/TerrariaRuntime.Scripts/Shims/Xna/**'
+      - 'src/TerrariaRuntime.Scripts/Shims/SteelSeries/**'
       - 'tests/SourceSetupSmoke.ps1'
       - 'tests/SourceSetupSoaSmoke.ps1'
       - 'tests/SourceSoaNativeDiagnostic.py'

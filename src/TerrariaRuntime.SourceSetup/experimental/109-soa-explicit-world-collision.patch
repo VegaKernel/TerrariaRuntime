@@ -1,0 +1,207 @@
+--- a/original/Terraria/Collision.cs
++++ b/candidate/Terraria/Collision.cs
+@@ -1583,9 +1583,18 @@
+ 	}
+ 
+ 	public static bool WetCollision(Vector2 Position, int Width, int Height)
+-	{
+-		honey = false;
+-		shimmer = false;
++		=> WetCollisionCore(Main.tile, Main.maxTilesX, Main.maxTilesY, Position, Width, Height, out honey, out shimmer);
++
++	public static bool WetCollision(TileMap tiles, int worldWidth, int worldHeight, Vector2 Position, int Width, int Height, out bool isHoney, out bool isShimmer)
++	{
++		ValidateWorldBounds(tiles, worldWidth, worldHeight);
++		return WetCollisionCore(tiles, worldWidth, worldHeight, Position, Width, Height, out isHoney, out isShimmer);
++	}
++
++	private static bool WetCollisionCore(TileMap tiles, int worldWidth, int worldHeight, Vector2 Position, int Width, int Height, out bool isHoney, out bool isShimmer)
++	{
++		isHoney = false;
++		isShimmer = false;
+ 		Vector2 vector = new Vector2(Position.X + (float)(Width / 2), Position.Y + (float)(Height / 2));
+ 		int num = 10;
+ 		int num2 = Height / 2;
+@@ -1602,44 +1611,44 @@
+ 		int value2 = (int)((Position.X + (float)Width) / 16f) + 2;
+ 		int value3 = (int)(Position.Y / 16f) - 1;
+ 		int value4 = (int)((Position.Y + (float)Height) / 16f) + 2;
+-		int num3 = Utils.Clamp(value, 0, Main.maxTilesX - 1);
+-		value2 = Utils.Clamp(value2, 0, Main.maxTilesX - 1);
+-		value3 = Utils.Clamp(value3, 0, Main.maxTilesY - 40);
+-		value4 = Utils.Clamp(value4, 0, Main.maxTilesY - 40);
++		int num3 = Utils.Clamp(value, 0, worldWidth - 1);
++		value2 = Utils.Clamp(value2, 0, worldWidth - 1);
++		value3 = Utils.Clamp(value3, 0, worldHeight - 40);
++		value4 = Utils.Clamp(value4, 0, worldHeight - 40);
+ 		Vector2 vector2 = default(Vector2);
+ 		for (int i = num3; i < value2; i++)
+ 		{
+ 			for (int j = value3; j < value4; j++)
+ 			{
+-				if (!(Main.tile[i, j]).IsValid)
++				if (!(tiles[i, j]).IsValid)
+ 				{
+ 					continue;
+ 				}
+-				if (Main.tile[i, j].liquid > 0)
++				if (tiles[i, j].liquid > 0)
+ 				{
+ 					vector2.X = i * 16;
+ 					vector2.Y = j * 16;
+ 					int num4 = 16;
+-					float num5 = 256 - Main.tile[i, j].liquid;
++					float num5 = 256 - tiles[i, j].liquid;
+ 					num5 /= 32f;
+ 					vector2.Y += num5 * 2f;
+ 					num4 -= (int)(num5 * 2f);
+ 					if (vector.X + (float)num > vector2.X && vector.X < vector2.X + 16f && vector.Y + (float)num2 > vector2.Y && vector.Y < vector2.Y + (float)num4)
+ 					{
+-						if (Main.tile[i, j].honey())
+-						{
+-							honey = true;
+-						}
+-						if (Main.tile[i, j].shimmer())
+-						{
+-							shimmer = true;
++						if (tiles[i, j].honey())
++						{
++							isHoney = true;
++						}
++						if (tiles[i, j].shimmer())
++						{
++							isShimmer = true;
+ 						}
+ 						return true;
+ 					}
+ 				}
+ 				else
+ 				{
+-					if (!Main.tile[i, j].active() || Main.tile[i, j].slope() == 0 || j <= 0 || !(Main.tile[i, j - 1]).IsValid || Main.tile[i, j - 1].liquid <= 0)
++					if (!tiles[i, j].active() || tiles[i, j].slope() == 0 || j <= 0 || !(tiles[i, j - 1]).IsValid || tiles[i, j - 1].liquid <= 0)
+ 					{
+ 						continue;
+ 					}
+@@ -1648,13 +1657,13 @@
+ 					int num6 = 16;
+ 					if (vector.X + (float)num > vector2.X && vector.X < vector2.X + 16f && vector.Y + (float)num2 > vector2.Y && vector.Y < vector2.Y + (float)num6)
+ 					{
+-						if (Main.tile[i, j - 1].honey())
+-						{
+-							honey = true;
+-						}
+-						else if (Main.tile[i, j - 1].shimmer())
+-						{
+-							shimmer = true;
++						if (tiles[i, j - 1].honey())
++						{
++							isHoney = true;
++						}
++						else if (tiles[i, j - 1].shimmer())
++						{
++							isShimmer = true;
+ 						}
+ 						return true;
+ 					}
+@@ -1665,26 +1674,35 @@
+ 	}
+ 
+ 	public static bool LavaCollision(Vector2 Position, int Width, int Height)
++		=> LavaCollisionCore(Main.tile, Main.maxTilesX, Main.maxTilesY, Position, Width, Height);
++
++	public static bool LavaCollision(TileMap tiles, int worldWidth, int worldHeight, Vector2 Position, int Width, int Height)
++	{
++		ValidateWorldBounds(tiles, worldWidth, worldHeight);
++		return LavaCollisionCore(tiles, worldWidth, worldHeight, Position, Width, Height);
++	}
++
++	private static bool LavaCollisionCore(TileMap tiles, int worldWidth, int worldHeight, Vector2 Position, int Width, int Height)
+ 	{
+ 		int value = (int)(Position.X / 16f) - 1;
+ 		int value2 = (int)((Position.X + (float)Width) / 16f) + 2;
+ 		int value3 = (int)(Position.Y / 16f) - 1;
+ 		int value4 = (int)((Position.Y + (float)Height) / 16f) + 2;
+-		int num = Utils.Clamp(value, 0, Main.maxTilesX - 1);
+-		value2 = Utils.Clamp(value2, 0, Main.maxTilesX - 1);
+-		value3 = Utils.Clamp(value3, 0, Main.maxTilesY - 40);
+-		value4 = Utils.Clamp(value4, 0, Main.maxTilesY - 40);
++		int num = Utils.Clamp(value, 0, worldWidth - 1);
++		value2 = Utils.Clamp(value2, 0, worldWidth - 1);
++		value3 = Utils.Clamp(value3, 0, worldHeight - 40);
++		value4 = Utils.Clamp(value4, 0, worldHeight - 40);
+ 		Vector2 vector = default(Vector2);
+ 		for (int i = num; i < value2; i++)
+ 		{
+ 			for (int j = value3; j < value4; j++)
+ 			{
+-				if ((Main.tile[i, j]).IsValid && Main.tile[i, j].liquid > 0 && Main.tile[i, j].lava())
++				if ((tiles[i, j]).IsValid && tiles[i, j].liquid > 0 && tiles[i, j].lava())
+ 				{
+ 					vector.X = i * 16;
+ 					vector.Y = j * 16;
+ 					int num2 = 16;
+-					float num3 = 256 - Main.tile[i, j].liquid;
++					float num3 = 256 - tiles[i, j].liquid;
+ 					num3 /= 32f;
+ 					vector.Y += num3 * 2f;
+ 					num2 -= (int)(num3 * 2f);
+@@ -2756,29 +2774,52 @@
+ 	}
+ 
+ 	public static bool SolidCollision(Vector2 Position, int Width, int Height, bool acceptTopSurfaces)
++		=> SolidCollisionCore(Main.tile, Main.maxTilesX, Main.maxTilesY, Position, Width, Height, acceptTopSurfaces, Main.tileSolid, Main.tileSolidTop, TileID.Sets.Platforms);
++
++	// Explicit native query: the caller owns this world's tile bounds and collision rules.
++	// No Main.tile switch or mutable collision-result state is involved.
++	public static bool SolidCollision(TileMap tiles, int worldWidth, int worldHeight, Vector2 Position, int Width, int Height, bool acceptTopSurfaces, bool[] solid, bool[] solidTop, bool[] platforms)
++	{
++		ValidateWorldBounds(tiles, worldWidth, worldHeight);
++		System.ArgumentNullException.ThrowIfNull(solid);
++		System.ArgumentNullException.ThrowIfNull(solidTop);
++		System.ArgumentNullException.ThrowIfNull(platforms);
++		if (solid.Length < TileID.Count || solidTop.Length < TileID.Count || platforms.Length < TileID.Count)
++			throw new System.ArgumentException("Collision rule tables must cover all native tile types.");
++		return SolidCollisionCore(tiles, worldWidth, worldHeight, Position, Width, Height, acceptTopSurfaces, solid, solidTop, platforms);
++	}
++
++	private static void ValidateWorldBounds(TileMap tiles, int worldWidth, int worldHeight)
++	{
++		System.ArgumentNullException.ThrowIfNull(tiles);
++		if (worldWidth <= 0 || worldWidth > tiles.Width || worldHeight < 40 || worldHeight > tiles.Height)
++			throw new System.ArgumentOutOfRangeException(nameof(worldWidth), "Invalid active world bounds for this tile map.");
++	}
++
++	private static bool SolidCollisionCore(TileMap tiles, int worldWidth, int worldHeight, Vector2 Position, int Width, int Height, bool acceptTopSurfaces, bool[] solid, bool[] solidTop, bool[] platforms)
+ 	{
+ 		int value = (int)(Position.X / 16f) - 1;
+ 		int value2 = (int)((Position.X + (float)Width) / 16f) + 2;
+ 		int value3 = (int)(Position.Y / 16f) - 1;
+ 		int value4 = (int)((Position.Y + (float)Height) / 16f) + 2;
+-		int num = Utils.Clamp(value, 0, Main.maxTilesX - 1);
+-		value2 = Utils.Clamp(value2, 0, Main.maxTilesX - 1);
+-		value3 = Utils.Clamp(value3, 0, Main.maxTilesY - 40);
+-		value4 = Utils.Clamp(value4, 0, Main.maxTilesY - 40);
++		int num = Utils.Clamp(value, 0, worldWidth - 1);
++		value2 = Utils.Clamp(value2, 0, worldWidth - 1);
++		value3 = Utils.Clamp(value3, 0, worldHeight - 40);
++		value4 = Utils.Clamp(value4, 0, worldHeight - 40);
+ 		Vector2 vector = default(Vector2);
+ 		for (int i = num; i < value2; i++)
+ 		{
+ 			for (int j = value3; j < value4; j++)
+ 			{
+-				Tile tile = Main.tile[i, j];
++				Tile tile = tiles[i, j];
+ 				if (!(tile).IsValid || !tile.active() || tile.inActive())
+ 				{
+ 					continue;
+ 				}
+-				bool flag = Main.tileSolid[tile.type] && !Main.tileSolidTop[tile.type];
++				bool flag = solid[tile.type] && !solidTop[tile.type];
+ 				if (acceptTopSurfaces)
+ 				{
+-					flag = ((!TileID.Sets.Platforms[tile.type]) ? (flag | (Main.tileSolidTop[tile.type] && tile.frameY == 0)) : (flag | WorldGen.PlatformProperTopFrame(tile.frameX)));
++					flag = ((!platforms[tile.type]) ? (flag | (solidTop[tile.type] && tile.frameY == 0)) : (flag | WorldGen.PlatformProperTopFrame(tile.frameX)));
+ 				}
+ 				if (flag)
+ 				{

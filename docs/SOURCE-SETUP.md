@@ -1,5 +1,11 @@
 # Experimental server-only source setup (2026-12-02)
 
+The 2.0.0-rc.1 source SoA package has since been published. The latest local
+SoA profile also removes external FNA/ReLogic/Windows Forms dependencies and
+adds explicit world collision boundaries; see
+[headless source qualification](SOURCE-HEADLESS-AND-WORLD-COLLISION.md).
+The flat/vendor-library profiles described below remain comparison baselines.
+
 ## Scope and status
 
 This is an independent, source-first development path inspired by tModLoader 1.4.5

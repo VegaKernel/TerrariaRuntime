@@ -1,0 +1,225 @@
+--- /dev/null
++++ b/candidate/TerrariaRuntime/EmbeddedWorldHost.cs
+@@ -0,0 +1,53 @@
++using System;
++using System.IO;
++using System.Threading;
++using Terraria;
++using Terraria.Localization;
++using Terraria.Social;
++
++namespace TerrariaRuntime;
++
++/// <summary>Opt-in offline native-world experiment. One invocation per isolated assembly instance.</summary>
++public static class EmbeddedWorldHost
++{
++    private static int started;
++    private static CancellationToken stop;
++    internal static bool Active { get; private set; }
++    internal static bool StopRequested => Active && stop.IsCancellationRequested;
++    internal static bool ForceSimulation => Active;
++
++    public static void Run(string worldPath, string saveDirectory, bool saveOnStop, CancellationToken cancellationToken)
++    {
++        if (!Path.IsPathFullyQualified(worldPath) || !File.Exists(worldPath) || !Path.IsPathFullyQualified(saveDirectory))
++            throw new ArgumentException("An existing absolute world file and an absolute private save directory are required.");
++        if (Interlocked.Exchange(ref started, 1) != 0)
++            throw new InvalidOperationException("This native assembly instance has already been started.");
++        cancellationToken.ThrowIfCancellationRequested();
++        Directory.CreateDirectory(saveDirectory);
++        stop = cancellationToken;
++        Active = true;
++        try
++        {
++            // Set this before touching Main's static initialization. No process
++            // working-directory, console, priority or ThreadPool changes.
++            Program.SavePath = saveDirectory;
++            Main.dedServ = true;
++            LanguageManager.Instance.SetLanguage(GameCulture.DefaultCulture);
++            using Main main = new Main();
++            Lang.InitializeLegacyLocalization();
++            SocialAPI.Initialize(SocialMode.None);
++            Netplay.UseGNS = false;
++            Netplay.UseUPNP = false;
++            Netplay.SaveOnServerExit = saveOnStop;
++            main.SetNetPlayers(255);
++            main.SetWorld(worldPath, false);
++            Main.OnEnginePreload += Program.StartForceLoad;
++            main.DedServ();
++        }
++        finally
++        {
++            Active = false;
++            stop = default;
++        }
++    }
++}
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -5461,27 +5461,32 @@
+ 
+ 	public void DedServ()
+ 	{
+-		NeverSleep();
++		if (!TerrariaRuntime.EmbeddedWorldHost.Active) NeverSleep();
+ 		rand = new UnifiedRandom();
+-		if (autoShutdown)
+-		{
+-			string lpWindowName = (Console.Title = "terraria" + rand.Next(int.MaxValue));
+-			if (Platform.IsWindows)
+-			{
+-				IntPtr intPtr = FindWindow(null, lpWindowName);
+-				if (intPtr != IntPtr.Zero)
+-				{
+-					ShowWindow(intPtr, 0);
+-				}
+-			}
+-		}
+-		else
+-		{
+-			Console.Title = "Terraria Server " + versionNumber2;
++		if (!TerrariaRuntime.EmbeddedWorldHost.Active)
++		{
++			if (autoShutdown)
++			{
++				string lpWindowName = (Console.Title = "terraria" + rand.Next(int.MaxValue));
++				if (Platform.IsWindows)
++				{
++					IntPtr intPtr = FindWindow(null, lpWindowName);
++					if (intPtr != IntPtr.Zero)
++					{
++						ShowWindow(intPtr, 0);
++					}
++				}
++			}
++			else
++			{
++				Console.Title = "Terraria Server " + versionNumber2;
++			}
+ 		}
+ 		dedServ = true;
+ 		showSplash = false;
+ 		Initialize();
++		if (TerrariaRuntime.EmbeddedWorldHost.Active && string.IsNullOrEmpty(worldPathName))
++			throw new InvalidDataException("The embedded world could not be selected.");
+ 		while (worldPathName == null || worldPathName == "")
+ 		{
+ 			bool flag = true;
+@@ -5935,12 +5940,13 @@
+ 		}
+ 		try
+ 		{
+-			Console.Clear();
++			if (!TerrariaRuntime.EmbeddedWorldHost.Active) Console.Clear();
+ 		}
+ 		catch
+ 		{
+ 		}
+ 		Task task2 = WorldGen.serverLoadWorld();
++		if (TerrariaRuntime.EmbeddedWorldHost.Active) task2.GetAwaiter().GetResult();
+ 		Console.WriteLine(Language.GetTextValue("CLI.Server", versionNumber));
+ 		Console.WriteLine("");
+ 		while (!task2.IsCompleted)
+@@ -5960,7 +5966,7 @@
+ 		}
+ 		try
+ 		{
+-			if (WorldFile.LastThrownLoadException == null)
++			if (WorldFile.LastThrownLoadException == null && !TerrariaRuntime.EmbeddedWorldHost.Active)
+ 			{
+ 				Console.Clear();
+ 			}
+@@ -5970,6 +5976,8 @@
+ 		}
+ 		if (WorldGen.loadFailed)
+ 		{
++			if (TerrariaRuntime.EmbeddedWorldHost.Active)
++				throw new InvalidDataException("Embedded world load failed.", WorldFile.LastThrownLoadException);
+ 			WriteFancyWorldLoadErrorToConsole();
+ 			if (!autoShutdown)
+ 			{
+@@ -5981,12 +5989,12 @@
+ 		}
+ 		Console.WriteLine(Language.GetTextValue("CLI.Server", versionNumber));
+ 		Console.WriteLine("");
+-		Console.WriteLine(Language.GetTextValue("CLI.ListeningOnPort", Netplay.ListenPort));
++		if (!TerrariaRuntime.EmbeddedWorldHost.Active) Console.WriteLine(Language.GetTextValue("CLI.ListeningOnPort", Netplay.ListenPort));
+ 		Console.WriteLine(Language.GetTextValue("CLI.HelpHint"));
+ 		Console.WriteLine("");
+-		Console.Title = "Terraria Server: " + worldName;
++		if (!TerrariaRuntime.EmbeddedWorldHost.Active) Console.Title = "Terraria Server: " + worldName;
+ 		Stopwatch stopwatch = new Stopwatch();
+-		if (!autoShutdown)
++		if (!autoShutdown && !TerrariaRuntime.EmbeddedWorldHost.Active)
+ 		{
+ 			startDedInput();
+ 		}
+@@ -5997,11 +6005,11 @@
+ 		Netplay.StartServer();
+ 		gameMenu = false;
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldReady();
+-		while (!Netplay.Disconnect)
++		while (!Netplay.Disconnect && !TerrariaRuntime.EmbeddedWorldHost.StopRequested)
+ 		{
+ 			bool paced = TerrariaRuntime.DedicatedTickPacing.Enabled &&
+-				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients);
+-			if (paced && Netplay.Disconnect) break;
++				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients || TerrariaRuntime.EmbeddedWorldHost.ForceSimulation);
++			if (paced && (Netplay.Disconnect || TerrariaRuntime.EmbeddedWorldHost.StopRequested)) break;
+ 			double totalMilliseconds = paced ? 0 : stopwatch.Elapsed.TotalMilliseconds;
+ 			if (paced || totalMilliseconds + num7 >= num6)
+ 			{
+@@ -6013,7 +6021,7 @@
+ 					oldStatusText = statusText;
+ 					Console.WriteLine(statusText);
+ 				}
+-				if (Netplay.HasFullyConnectedClients)
++				if (Netplay.HasFullyConnectedClients || TerrariaRuntime.EmbeddedWorldHost.ForceSimulation)
+ 				{
+ 					DetailedFPS.StartNextFrame();
+ 					Update(new GameTime());
+@@ -6043,7 +6051,7 @@
+ 					if (num9 > 1)
+ 					{
+ 						Thread.Sleep(num9 - 1);
+-						if (!Netplay.HasFullyConnectedClients)
++						if (!Netplay.HasFullyConnectedClients && !TerrariaRuntime.EmbeddedWorldHost.ForceSimulation)
+ 						{
+ 							num7 = 0.0;
+ 							Thread.Sleep(10);
+@@ -6053,6 +6061,7 @@
+ 			}
+ 			Thread.Sleep(0);
+ 		}
++		if (TerrariaRuntime.EmbeddedWorldHost.Active) Netplay.Disconnect = true;
+ 		TerrariaRuntime.DedicatedTickPacing.EndWait();
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldStopping();
+ 		if (Netplay.SaveOnServerExit)
+@@ -6061,7 +6070,7 @@
+ 			WorldFile.SaveWorld();
+ 		}
+ 		SocialAPI.Shutdown();
+-		YouCanSleepNow();
++		if (!TerrariaRuntime.EmbeddedWorldHost.Active) YouCanSleepNow();
+ 	}
+ 
+ 	private static void DedServ_SeedFlagsMenu()
+--- a/original/Terraria/Netplay.cs
++++ b/candidate/Terraria/Netplay.cs
+@@ -323,6 +323,7 @@
+ 	public static void StartServer()
+ 	{
+ 		InitializeServer();
++		if (TerrariaRuntime.EmbeddedWorldHost.Active) return;
+ 		_serverThread = new Thread(ServerLoop)
+ 		{
+ 			IsBackground = true,
+@@ -352,6 +353,8 @@
+ 			Clients[i].Id = i;
+ 			Clients[i].ReadBuffer = new byte[1024];
+ 		}
++		// Hosted prototype uses the normal native client tables and game loop, but no socket or broadcast thread.
++		if (TerrariaRuntime.EmbeddedWorldHost.Active) return;
+ 		TcpListener = TerrariaRuntime.Hooks.Netplay.InvokeCreateServerTcpListener();
+ 		if (UseGNS)
+ 		{

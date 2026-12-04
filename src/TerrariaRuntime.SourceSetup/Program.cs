@@ -20,6 +20,8 @@ internal static class Program
                     return await SourceCandidateBuild.AssembleAsync(server, output, patches, token, forVega: true);
                 case ["assemble-vega-soa", var server, var output, var patches]:
                     return await SourceCandidateBuild.AssembleAsync(server, output, patches, token, forVega: true, soa: true);
+                case ["assemble-vega-soa-hosted", var server, var output, var patches]:
+                    return await SourceCandidateBuild.AssembleAsync(server, output, patches, token, forVega: true, soa: true, hosted: true);
                 case ["retarget-net11", var path]:
                     Net11Candidate.Prepare(SourceWorkspace.Open(path), token);
                     return 0;
@@ -47,11 +49,14 @@ internal static class Program
                 case ["verify", var path, "--vega-soa"]:
                     return CandidateVerification.Check(SourceWorkspace.Open(path), verifyLifecycleHooks: true, verifyHostHooks: true,
                         verifyVegaHooks: true, verifyContinuations: true, verifySoa: true) ? 0 : 1;
+                case ["verify", var path, "--vega-soa-hosted"]:
+                    return CandidateVerification.Check(SourceWorkspace.Open(path), verifyLifecycleHooks: true, verifyHostHooks: true,
+                        verifyVegaHooks: true, verifyContinuations: true, verifySoa: true, verifyHosted: true) ? 0 : 1;
                 case ["compare-hooks", var path, var patchedRuntime]:
                     CandidateVerification.CompareHooks(SourceWorkspace.Open(path), patchedRuntime);
                     return 0;
                 default:
-                    Console.Error.WriteLine("Usage: assemble|assemble-vega|assemble-vega-soa <official-linux-server> <new-workspace> <patch-directory> | prepare <official-linux-server> <new-workspace> | retarget-net11 <workspace> | apply <workspace> <patch> | diff <workspace> <new-patch> | build <workspace> | verify <workspace> [--lifecycle-hooks|--host-hooks|--vega-hooks|--provider-pilot|--vega-integration|--vega-soa] | compare-hooks <workspace> <patched-runtime.dll>");
+                    Console.Error.WriteLine("Usage: assemble|assemble-vega|assemble-vega-soa|assemble-vega-soa-hosted <official-linux-server> <new-workspace> <patch-directory> | prepare <official-linux-server> <new-workspace> | retarget-net11 <workspace> | apply <workspace> <patch> | diff <workspace> <new-patch> | build <workspace> | verify <workspace> [--lifecycle-hooks|--host-hooks|--vega-hooks|--provider-pilot|--vega-integration|--vega-soa|--vega-soa-hosted] | compare-hooks <workspace> <patched-runtime.dll>");
                     return 2;
             }
         }

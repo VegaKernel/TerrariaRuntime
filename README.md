@@ -16,13 +16,16 @@ The fork intentionally supports one target: the PC dedicated server.
 - SDK: `11.0.100`, pinned by `global.json`
 - Terraria server: `1.4.6.1`
 - Package ID: `TerrariaRuntime`
-- Package version: `2.0.0-rc.1`
+- Package version: `2.0.0-rc.2`
 - Runtime hooks: direct source hooks, no runtime IL detours required
 
 Client patching, mobile and tModLoader targets remain out of scope. The
-source package retains the pinned server's managed vendor references, including
-FNA/ReLogic, and a managed Windows Forms compatibility shim. It does not
-provide a playable graphical client.
+2.0.0-rc.2 source build integrates the pinned ReLogic implementation and the necessary
+FNA mathematical types into `TerrariaServer.dll`, with dedicated-only
+compatibility declarations for unused desktop APIs. It no longer ships
+FNA.dll, ReLogic.dll or System.Windows.Forms.dll. The previously published
+2.0.0-rc.1 still has those dependencies. See [headless source qualification](docs/SOURCE-HEADLESS-AND-WORLD-COLLISION.md).
+This is not a playable graphical client.
 
 ## Build and validate
 
