@@ -54,7 +54,9 @@ Write-Utf8 "$edited/candidate/C.cs" "class C {}`n"
 Copy-Item "$fresh/original/A.cs", "$fresh/original/B.cs" "$fresh/candidate"
 $delta = Join-Path $root 'fixture.patch'
 Invoke-Setup @('diff', $edited, $delta)
-Invoke-Setup @('apply', $fresh, $delta)
+$crlfDelta = Join-Path $root 'fixture-crlf.patch'
+Write-Utf8 $crlfDelta ((Read-Lf $delta).Replace("`n", "`r`n"))
+Invoke-Setup @('apply', $fresh, $crlfDelta)
 foreach ($file in @('A.cs', 'C.cs')) {
     if ((Read-Lf "$fresh/candidate/$file") -cne (Read-Lf "$edited/candidate/$file")) {
         throw "Patch round-trip failed: $file"

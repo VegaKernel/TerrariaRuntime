@@ -1,0 +1,2 @@
+# Source patches target LF-normalized generated code on every host.
+*.patch text eol=lf

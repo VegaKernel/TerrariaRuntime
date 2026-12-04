@@ -19,17 +19,29 @@ internal static class SourcePatches
                 ["init", "--bare", "--quiet", context], token);
             if (initialized.Code != 0) throw new IOException("Could not initialize local patch context.");
         }
-        // The generated patch paths have a/original and b/candidate prefixes.
-        // Git checks every path and hunk before applying; no fuzz or unsafe paths.
-        foreach (bool check in new[] { true, false })
+        // Git checkouts on Windows may deliver CRLF even though the generated
+        // source is always LF. Normalize the input outside the working tree.
+        string text = File.ReadAllText(absolute);
+        string normalized = absolute;
+        if (text.Contains('\r'))
         {
-            string[] prefix = ["--git-dir=" + context, "--work-tree=" + workspace.Candidate,
-                "-c", "core.autocrlf=false", "apply"];
-            string[] args = check ? [.. prefix, "--check", "-p2", "--whitespace=nowarn", absolute] :
-                [.. prefix, "-p2", "--whitespace=nowarn", absolute];
-            var result = await LocalProcess.RunAsync(Git, workspace.Candidate, args, token);
-            if (result.Code != 0) throw new IOException("Patch failed to apply cleanly.");
+            normalized = Path.Combine(context, "input-" + Guid.NewGuid().ToString("N") + ".patch");
+            File.WriteAllText(normalized, text.ReplaceLineEndings("\n"), new UTF8Encoding(false));
         }
+        try
+        {
+            // Git checks every path and hunk before applying; no fuzz or unsafe paths.
+            foreach (bool check in new[] { true, false })
+            {
+                string[] prefix = ["--git-dir=" + context, "--work-tree=" + workspace.Candidate,
+                    "-c", "core.autocrlf=false", "apply"];
+                string[] args = check ? [.. prefix, "--check", "-p2", "--whitespace=nowarn", normalized] :
+                    [.. prefix, "-p2", "--whitespace=nowarn", normalized];
+                var result = await LocalProcess.RunAsync(Git, workspace.Candidate, args, token);
+                if (result.Code != 0) throw new IOException("Patch failed to apply cleanly.");
+            }
+        }
+        finally { if (normalized != absolute) File.Delete(normalized); }
     }
 
     public static async Task DiffAsync(SourceWorkspace workspace, string patch, CancellationToken token)
