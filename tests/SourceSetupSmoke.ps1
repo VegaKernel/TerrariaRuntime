@@ -139,11 +139,18 @@ if ($OfficialServer) {
         if ($LASTEXITCODE -ne 0) { throw 'Source frame compaction parity failed.' }
         $pacing = [Environment]::GetEnvironmentVariable('TERRARIARUNTIME_DEDICATED_TICK_PACING')
         try {
-            [Environment]::SetEnvironmentVariable('TERRARIARUNTIME_DEDICATED_TICK_PACING', $null)
+            # PowerShell/.NET versions differ in how a null string argument
+            # to SetEnvironmentVariable is converted. Remove the entry, not
+            # merely set it to an empty string, for the OS-default check.
+            Remove-Item Env:TERRARIARUNTIME_DEDICATED_TICK_PACING -ErrorAction SilentlyContinue
             dotnet run --project (Join-Path $repo 'tests/SourceSetupSchedulingProbe') -c Release "-p:SourceCandidateDirectory=$(Split-Path -Parent $candidateAssembly)" -- verify-qualified-pacing-default
             if ($LASTEXITCODE -ne 0) { throw 'Source pacing default verification failed.' }
         } finally {
-            [Environment]::SetEnvironmentVariable('TERRARIARUNTIME_DEDICATED_TICK_PACING', $pacing)
+            if ($null -eq $pacing) {
+                Remove-Item Env:TERRARIARUNTIME_DEDICATED_TICK_PACING -ErrorAction SilentlyContinue
+            } else {
+                [Environment]::SetEnvironmentVariable('TERRARIARUNTIME_DEDICATED_TICK_PACING', $pacing)
+            }
         }
         Write-Host 'Official server net11 source candidate smoke: PASS'
         Invoke-Setup @('apply', $workspace, (Join-Path $patchDirectory '070-native-provider-pilot-net11.patch'))
