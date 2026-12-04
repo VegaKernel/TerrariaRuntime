@@ -75,7 +75,19 @@ if ($OfficialServer) {
     Invoke-Setup @('apply', $workspace, $patch)
     $regenerated = Join-Path $root 'regenerated.patch'
     Invoke-Setup @('diff', $workspace, $regenerated)
-    if ((Read-Lf $regenerated) -cne (Read-Lf $patch)) { throw 'Lifecycle patch did not regenerate identically.' }
+    # Historical reviewed patches are not canonical Git diff output. Their
+    # file ordering/hunk headers can differ between Git versions and platforms.
+    # Reapply the generated patch to the exact pristine source and require
+    # deterministic regeneration of the resulting source changes instead.
+    $replay = Join-Path $root 'lifecycle-replay'
+    New-Item -ItemType Directory -Path $replay | Out-Null
+    Copy-Item -LiteralPath "$workspace/original" -Destination "$replay/original" -Recurse
+    Copy-Item -LiteralPath "$workspace/original" -Destination "$replay/candidate" -Recurse
+    Copy-Item -LiteralPath "$workspace/workspace.json" -Destination "$replay/workspace.json"
+    Invoke-Setup @('apply', $replay, $regenerated)
+    $roundTrip = Join-Path $root 'regenerated-roundtrip.patch'
+    Invoke-Setup @('diff', $replay, $roundTrip)
+    if ((Read-Lf $regenerated) -cne (Read-Lf $roundTrip)) { throw 'Lifecycle patch source round-trip was not deterministic.' }
     $patchDirectory = Split-Path -Parent $patch
     foreach ($name in @('002-shared-hook-contracts.patch', '003-server-connection-hooks.patch', '004-server-receive-hooks.patch',
         '005-server-entity-observers.patch', '007-server-send-routing.patch', '008-world-save-completion.patch',

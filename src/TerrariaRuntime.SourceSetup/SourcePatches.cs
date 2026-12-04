@@ -65,5 +65,6 @@ internal static class SourcePatches
     private static IEnumerable<string> GetSourcePaths(string root) => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
         .Select(file => Path.GetRelativePath(root, file)).Where(path =>
             Path.GetExtension(path) is ".cs" or ".csproj" &&
-            !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"));
+            !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
+        .Select(path => path.Replace(Path.DirectorySeparatorChar, '/'));
 }
