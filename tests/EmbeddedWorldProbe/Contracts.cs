@@ -9,7 +9,8 @@ public sealed record WorldObservation(string Name, string ContextName, int Proce
     int NpcSlot, int NpcType, int ProjectileSlot, int ProjectileType, int ItemSlot, int ItemType, int ActivePlayers);
 
 public sealed record WorldResult(WorldObservation Initial, WorldObservation Final, int NativeUpdates,
-    double WallMs, double P50Ms, double P95Ms, double P99Ms, double MaxMs, int OverBudget);
+    double WallMs, double P50Ms, double P95Ms, double P99Ms, double P999Ms, double MaxMs, int OverBudget,
+    int PreparedMethods, double JitWarmupMs);
 
 public interface IWorldWorker
 {

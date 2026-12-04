@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.Loader;
 using EmbeddedWorldProbe;
 using Microsoft.Xna.Framework;
@@ -19,7 +20,11 @@ public sealed class WorldWorker : IWorldWorker
         int tick = 0, x = 0, y = 40, chest = -1, npc = -1, projectile = -1, item = -1;
         uint nativeStart = 0;
         long measuredStart = 0, measuredEnd = 0;
+        int preparedMethods = 0;
+        double jitWarmupMs = 0;
         var duration = new double[request.Ticks];
+        var trace = Environment.GetEnvironmentVariable("EMBEDDED_WORLD_TRACE") == "1"
+            ? new TickTrace(request.Warmup + request.Ticks) : null;
         var context = AssemblyLoadContext.GetLoadContext(typeof(Main).Assembly)?.Name ?? "unknown";
 
         WorldObservation Observe(int measuredTicks) => new(request.Name, context, Environment.ProcessId,
@@ -30,6 +35,17 @@ public sealed class WorldWorker : IWorldWorker
 
         void Ready()
         {
+            var preparation = typeof(Main).Assembly.GetType("TerrariaRuntime.DedicatedJitWarmup");
+            if (preparation != null)
+            {
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+                preparedMethods = (int)preparation.GetProperty("PreparedMethods", flags)!.GetValue(null)!;
+                int skipped = (int)preparation.GetProperty("SkippedMethods", flags)!.GetValue(null)!;
+                jitWarmupMs = (double)preparation.GetProperty("ElapsedMilliseconds", flags)!.GetValue(null)!;
+                bool enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DISABLE_DEDICATED_JIT_WARMUP") != "1";
+                if (skipped != 0 || (enabled ? preparedMethods < 32 : preparedMethods != 0))
+                    throw new InvalidOperationException("Unexpected pre-admission JIT warmup result.");
+            }
             x = Main.spawnTileX + 20;
             if (request.VerifySavedState)
             {
@@ -80,6 +96,7 @@ public sealed class WorldWorker : IWorldWorker
         void Tick(TimeSpan elapsed)
         {
             tick++;
+            trace?.Complete(tick, elapsed);
             if (Main.GameUpdateCount - nativeStart != tick)
                 throw new InvalidOperationException("Dedicated callback did not represent a real native world update.");
             if (tick == request.Warmup) measuredStart = Stopwatch.GetTimestamp();
@@ -105,17 +122,20 @@ public sealed class WorldWorker : IWorldWorker
 
         Hooks.Main.DedicatedWorldReady += Ready;
         Hooks.Main.DedicatedTickCompleted += Tick;
+        if (trace != null) HookEvents.Terraria.Main.Update += trace.BeforeUpdate;
         try { EmbeddedWorldHost.Run(request.WorldPath, request.SaveDirectory, request.SaveOnStop, stop.Token); }
         finally
         {
+            if (trace != null) HookEvents.Terraria.Main.Update -= trace.BeforeUpdate;
             Hooks.Main.DedicatedWorldReady -= Ready;
             Hooks.Main.DedicatedTickCompleted -= Tick;
         }
         if (initial is null || final is null || final.MeasuredTicks != request.Ticks)
             throw new InvalidOperationException("Native world stopped before its requested simulation count.");
         double wall = Stopwatch.GetElapsedTime(measuredStart, measuredEnd).TotalMilliseconds;
+        trace?.Save(Path.Combine(Path.GetDirectoryName(request.WorldPath)!, "ticks.csv"));
         Array.Sort(duration);
         double P(double p) => duration[Math.Clamp((int)Math.Ceiling(duration.Length * p) - 1, 0, duration.Length - 1)];
-        return new(initial, final, tick, wall, P(.5), P(.95), P(.99), duration[^1], duration.Count(x => x > 1000d / 60));
+        return new(initial, final, tick, wall, P(.5), P(.95), P(.99), P(.999), duration[^1], duration.Count(x => x > 1000d / 60), preparedMethods, jitWarmupMs);
     }
 }

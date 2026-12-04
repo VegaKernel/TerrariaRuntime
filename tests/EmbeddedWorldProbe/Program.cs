@@ -14,6 +14,8 @@ string workerPath = Path.GetFullPath(args[0]), fixture = Path.GetFullPath(args[1
 string? externalGate = args.Length >= 7 && args[6] != "-" ? Path.GetFullPath(args[6]) : null;
 bool stagger = args.Length == 8 && args[7] == "stagger";
 bool reload = args.Length == 8 && args[7] == "reload";
+int warmup = int.Parse(Environment.GetEnvironmentVariable("EMBEDDED_WORLD_WARMUP") ?? "120");
+if (warmup is < 1 or > 7200) throw new ArgumentOutOfRangeException(nameof(warmup));
 if (reload && args[3] == "pair") throw new ArgumentException("Reload verifies one already saved world.");
 if (!File.Exists(workerPath) || !File.Exists(fixture)) throw new FileNotFoundException("Worker or native fixture missing.");
 if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
@@ -28,7 +30,7 @@ WorldRun[] worlds = names.Select(name =>
     string world = Path.Combine(directory, "fixture.wld");
     File.Copy(fixture, world);
     return new WorldRun(workerPath, new(name, world, Path.Combine(directory, "save"),
-        name == "A" ? (ushort)1 : (ushort)38, players, 120, stagger && name == "A" ? Math.Max(120, ticks / 3) : ticks,
+        name == "A" ? (ushort)1 : (ushort)38, players, warmup, stagger && name == "A" ? Math.Max(120, ticks / 3) : ticks,
         SaveOnStop: true, VerifySavedState: reload), gate);
 }).ToArray();
 

@@ -4,6 +4,8 @@ The 2.0.0-rc.1 source SoA package has since been published. The latest local
 SoA profile also removes external FNA/ReLogic/Windows Forms dependencies and
 adds explicit world collision boundaries; see
 [headless source qualification](SOURCE-HEADLESS-AND-WORLD-COLLISION.md).
+Patch 114 adds default-on [targeted native JIT preparation](SOURCE-EMBEDDED-WORLD-HOST.md#targeted-jit-preparation-patch-114)
+to both ordinary and hosted SoA profiles before player admission.
 The flat/vendor-library profiles described below remain comparison baselines.
 
 ## Scope and status

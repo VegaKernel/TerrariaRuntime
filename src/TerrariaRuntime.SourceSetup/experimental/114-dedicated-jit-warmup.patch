@@ -1,0 +1,81 @@
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -5986,6 +5986,7 @@
+ 			SocialAPI.Shutdown();
+ 			YouCanSleepNow();
+ 			return;
+ 		}
++		TerrariaRuntime.DedicatedJitWarmup.Prepare();
+ 		Console.WriteLine(Language.GetTextValue("CLI.Server", versionNumber));
+ 		Console.WriteLine("");
+--- /dev/null
++++ b/candidate/TerrariaRuntime/DedicatedJitWarmup.cs
+@@ -0,0 +1,68 @@
++using System;
++using System.Diagnostics;
++using System.Reflection;
++using System.Runtime.CompilerServices;
++using Terraria;
++
++namespace TerrariaRuntime;
++
++// Prepare the observed expensive first-use paths only. Running no gameplay
++// methods or type initializers keeps initialization independent of world state.
++// Each private engine assembly owns its own JIT preparation and diagnostics.
++internal static class DedicatedJitWarmup
++{
++    internal static int PreparedMethods { get; private set; }
++    internal static int SkippedMethods { get; private set; }
++    internal static double ElapsedMilliseconds { get; private set; }
++
++    internal static void Prepare()
++    {
++        // Diagnostic A/B escape hatch, not a server configuration setting.
++        if (Environment.GetEnvironmentVariable("TERRARIARUNTIME_DISABLE_DEDICATED_JIT_WARMUP") == "1") return;
++        long start = Stopwatch.GetTimestamp();
++        PrepareNamed(typeof(Projectile), "Kill_Inner", "Damage_PVE_Inner", "Colliding",
++            "terraria_runtime_on_Kill_ExplodeTiles", "GetCollisionParams", "StatusNPC");
++        PrepareNamed(typeof(NPC), "HitEffect", "StrikeNPC_Inner", "checkDead", "DoDeathEvents",
++            "NPCLoot", "NPCLoot_DropItems", "NPCLoot_DropMoney", "NPCLoot_DropHeals");
++        PrepareNamed(typeof(WorldGen), "KillTile_MakeTileDust", "KillTile_GetItemDrops", "KillTile_DropBait",
++            "CheckTileBreakability", "CheckTileBreakability2_ShouldTileSurvive", "AttemptFossilShattering",
++            "SpawnThingsFromPot", "terraria_runtime_on_Check3x2", "GrowTree", "GrowCactus", "CactusFrame",
++            "CheckCactus", "Convert", "Check2x1", "CheckCatTail");
++        PrepareNamed(typeof(Framing), "WallFrame");
++        PrepareNamed(typeof(Gore), "NewGore");
++        ElapsedMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
++    }
++
++    private static void PrepareNamed(Type type, params string[] names)
++    {
++        var methods = type.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic |
++            BindingFlags.Instance | BindingFlags.Static);
++        foreach (string name in names)
++        {
++            bool found = false;
++            foreach (MethodInfo method in methods)
++            {
++                if (method.Name != name || method.IsAbstract || method.ContainsGenericParameters || method.GetMethodBody() == null)
++                    continue;
++                found = true;
++                try
++                {
++                    RuntimeHelpers.PrepareMethod(method.MethodHandle);
++                    PreparedMethods++;
++                }
++                catch (Exception ex) when (ex is NotSupportedException or ArgumentException)
++                {
++                    SkippedMethods++;
++                    // A runtime that cannot eagerly prepare this method retains
++                    // ordinary lazy JIT. Keep the server operational and report it.
++                    Console.WriteLine($"Dedicated JIT warmup skipped {type.Name}.{name}: {ex.GetType().Name}");
++                }
++            }
++            if (!found)
++            {
++                SkippedMethods++;
++                Console.WriteLine($"Dedicated JIT warmup method not found: {type.Name}.{name}");
++            }
++        }
++    }
++}

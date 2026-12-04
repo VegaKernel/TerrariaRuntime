@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using Terraria;
 using TerrariaRuntime;
 using Terraria.ID;
@@ -14,6 +15,7 @@ public static class StartupHook
     {
         Hooks.Main.DedicatedWorldReady += () =>
         {
+            VerifyJitWarmup();
             VerifyExplicitWorldCollision();
             ScopedWorldProbe.Verify();
             if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_DETACHED") == "1")
@@ -52,6 +54,17 @@ public static class StartupHook
         };
         if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_OWNER_RESET") == "1")
             Hooks.Main.DedicatedWorldReady += VerifyOwnerResetAndCollect;
+    }
+
+    private static void VerifyJitWarmup()
+    {
+        var preparation = typeof(Main).Assembly.GetType("TerrariaRuntime.DedicatedJitWarmup", throwOnError: true)!;
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        int prepared = (int)preparation.GetProperty("PreparedMethods", flags)!.GetValue(null)!;
+        int skipped = (int)preparation.GetProperty("SkippedMethods", flags)!.GetValue(null)!;
+        bool enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DISABLE_DEDICATED_JIT_WARMUP") != "1";
+        if (skipped != 0 || (enabled ? prepared < 32 : prepared != 0))
+            throw new InvalidOperationException("Dedicated JIT warmup must finish before world readiness.");
     }
 
     private static void VerifyExplicitWorldCollision()

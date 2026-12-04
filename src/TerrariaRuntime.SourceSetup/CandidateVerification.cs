@@ -68,7 +68,8 @@ internal static class CandidateVerification
             if (missing.Remove("field System.String Terraria.Main::statusText")) approved++;
         }
         bool providerValid = (!verifyProviderPilot || VerifyProviderPilot(candidate)) &&
-            (!verifySoa || (VerifySoa(candidate) && VerifyExplicitWorldCollision(candidate) && VerifyScopedWorldSources(candidate)));
+            (!verifySoa || (VerifySoa(candidate) && VerifyExplicitWorldCollision(candidate) && VerifyScopedWorldSources(candidate) &&
+                VerifyDedicatedJitWarmup(candidate)));
         if (verifyProviderPilot && providerValid)
         {
             if (missing.Remove("field Terraria.Tile[0...,0...] Terraria.Main::tile")) approved++;
@@ -154,6 +155,21 @@ internal static class CandidateVerification
         }
         Console.WriteLine("Scoped world sections and entity targets: PASS");
         return true;
+    }
+
+    private static bool VerifyDedicatedJitWarmup(ModuleDefinition module)
+    {
+        var warmup = module.GetType("TerrariaRuntime.DedicatedJitWarmup");
+        var loop = module.GetType("Terraria.Main")?.Methods.SingleOrDefault(m => m.Name == "DedServ");
+        var named = warmup?.Methods.SingleOrDefault(m => m.Name == "PrepareNamed" && m.HasBody);
+        var calls = loop?.Body.Instructions.Select(i => i.Operand).OfType<MethodReference>().ToArray() ?? [];
+        int prepare = Array.FindIndex(calls, m => m.DeclaringType.FullName == warmup?.FullName && m.Name == "Prepare");
+        int listen = Array.FindIndex(calls, m => m.DeclaringType.FullName == "Terraria.Netplay" && m.Name == "StartServer");
+        bool success = prepare >= 0 && listen > prepare &&
+            named?.Body.Instructions.Any(i => i.Operand is MethodReference m &&
+                m.DeclaringType.FullName == "System.Runtime.CompilerServices.RuntimeHelpers" && m.Name == "PrepareMethod") == true;
+        Console.WriteLine($"Dedicated pre-admission JIT preparation: {(success ? "PASS" : "FAIL")}");
+        return success;
     }
 
     private static bool VerifySoa(ModuleDefinition module)
