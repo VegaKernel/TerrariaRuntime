@@ -1,0 +1,54 @@
+--- a/original/TerrariaRuntime/ServerPlayerActors.cs
++++ b/candidate/TerrariaRuntime/ServerPlayerActors.cs
+@@ -23,7 +23,10 @@
+     private Item weaponItem;
+     private int weaponType, spawningProjectile;
+     private Func<int, int, int, bool> authorizeShot;
+-    private uint publishedAt;
++    private uint publishedAt, movementSentAt;
++    private bool publishingMovement;
++    private readonly byte[] lastMovement = new byte[64];
++    private int lastMovementLength;
+ 
+     public bool SetMovement(bool left, bool right, bool jump)
+     {
+@@ -217,7 +220,27 @@
+         uint now = Main.GameUpdateCount;
+         if (!IsCurrent || unchecked(now - publishedAt) < 3) return;
+         publishedAt = now;
+-        NetMessage.SendData(MessageID.PlayerControls, -1, Slot, null, Slot);
++        publishingMovement = true;
++        try { NetMessage.SendData(MessageID.PlayerControls, -1, Slot, null, Slot); }
++        finally { publishingMovement = false; }
++    }
++
++    // Compare the actual wire bytes; no duplicate definition of packet 13.
++    // Changed state and active movement/use retain their original cadence.
++    // Only the periodic broadcast enters this gate (never targeted sync).
++    internal bool ShouldSendMovement(ReadOnlySpan<byte> packet)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !publishingMovement || packet.Length > lastMovement.Length) return true;
++        uint now = Main.GameUpdateCount;
++        bool idle = Player.velocity == Vector2.Zero && !Player.controlUp && !Player.controlDown &&
++            !Player.controlLeft && !Player.controlRight && !Player.controlJump && !Player.controlDash &&
++            !Player.controlUseItem && !Player.controlUseTile && Player.itemAnimation == 0;
++        if (idle && unchecked(now - movementSentAt) < 15 && packet.Length == lastMovementLength &&
++            packet.SequenceEqual(lastMovement.AsSpan(0, lastMovementLength))) return false;
++        packet.CopyTo(lastMovement);
++        lastMovementLength = packet.Length;
++        movementSentAt = now;
++        return true;
+     }
+ }
+ 
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -1903,6 +1903,8 @@
+ 				}
+ 				case 13:
+ 				{
++					if (ignoreClient == number && TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(number) is { } movementActor &&
++						!movementActor.ShouldSendMovement(output.GetBuffer().AsSpan(0, num23))) break;
+ 					for (int num28 = 0; num28 < 256; num28++)
+ 					{
+ 						if (num28 != ignoreClient && buffer[num28].broadcast && Netplay.Clients[num28].IsConnected())

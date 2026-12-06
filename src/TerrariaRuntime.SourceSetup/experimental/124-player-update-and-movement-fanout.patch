@@ -1,0 +1,134 @@
+--- a/original/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -12276,18 +12276,20 @@
+ 	private void UpdateProjectileCaches(int i)
+ 	{
+ 		long profileStarted = TerrariaRuntime.ServerActorUpdateEvents.Measuring ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
++		var projectiles = Main.projectile;
+ 		for (int j = 0; j < 1000; j++)
+ 		{
+-			if (!Main.projectile[j].active || Main.projectile[j].owner != i)
++			var projectile = projectiles[j];
++			if (!projectile.active || projectile.owner != i)
+ 			{
+ 				continue;
+ 			}
+-			ownedProjectileCounts[Main.projectile[j].type]++;
+-			switch (Main.projectile[j].type)
++			ownedProjectileCounts[projectile.type]++;
++			switch (projectile.type)
+ 			{
+ 			case 831:
+ 			{
+-				int originalDamage2 = Main.projectile[j].originalDamage;
++				int originalDamage2 = projectile.originalDamage;
+ 				if (highestStormTigerGemOriginalDamage < originalDamage2)
+ 				{
+ 					highestStormTigerGemOriginalDamage = originalDamage2;
+@@ -12296,7 +12298,7 @@
+ 			}
+ 			case 970:
+ 			{
+-				int originalDamage = Main.projectile[j].originalDamage;
++				int originalDamage = projectile.originalDamage;
+ 				if (highestAbigailCounterOriginalDamage < originalDamage)
+ 				{
+ 					highestAbigailCounterOriginalDamage = originalDamage;
+@@ -12313,10 +12315,7 @@
+ 	{
+ 		highestStormTigerGemOriginalDamage = 0;
+ 		highestAbigailCounterOriginalDamage = 0;
+-		for (int i = 0; i < ownedProjectileCounts.Length; i++)
+-		{
+-			ownedProjectileCounts[i] = 0;
+-		}
++		Array.Clear(ownedProjectileCounts);
+ 	}
+ 
+ 	public void BuffHandle_SpawnPetIfNeededAndSetTime(int buffIndex, ref bool petBool, int petProjID, int buffTimeToGive = 18000)
+@@ -18923,10 +18922,7 @@
+ 		{
+ 			ActuationRodLock = false;
+ 		}
+-		for (int i = 0; i < npcTypeNoAggro.Length; i++)
+-		{
+-			npcTypeNoAggro[i] = false;
+-		}
++		Array.Clear(npcTypeNoAggro);
+ 		ResetProjectileCaches();
+ 		if (whoAmI == Main.myPlayer && !isDisplayDollOrInanimate)
+ 		{
+@@ -25758,10 +25754,7 @@
+ 				AddBuff(194, 2);
+ 			}
+ 		}
+-		for (int num18 = 0; num18 < BuffID.Count; num18++)
+-		{
+-			buffImmune[num18] = false;
+-		}
++		Array.Clear(buffImmune, 0, BuffID.Count);
+ 		UpdateProjectileCaches(i);
+ 		UpdateBuffs(i);
+ 		if (whoAmI == Main.myPlayer)
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -1905,13 +1905,7 @@
+ 				{
+ 					if (ignoreClient == number && TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(number) is { } movementActor &&
+ 						!movementActor.ShouldSendMovement(output.GetBuffer().AsSpan(0, num23))) break;
+-					for (int num28 = 0; num28 < 256; num28++)
+-					{
+-						if (num28 != ignoreClient && buffer[num28].broadcast && Netplay.Clients[num28].IsConnected())
+-						{
+-							TerrariaRuntime.Hooks.NetMessage.SendSerializedPacket(output, num28);
+-						}
+-					}
++					TerrariaRuntime.Hooks.NetMessage.BroadcastPlayerControls(output, ignoreClient);
+ 					break;
+ 				}
+ 				case 27:
+--- a/original/TerrariaRuntime/ServerSendHooks.cs
++++ b/candidate/TerrariaRuntime/ServerSendHooks.cs
+@@ -126,6 +126,42 @@
+                 borrowedLength = segment.Count;
+                 try { Terraria.NetMessage.SendPacket(segment.Array, remoteClient); }
+                 finally { borrowedPacket = previous; borrowedLength = previousLength; }
++            }
++
++            // The stream belongs to one synchronous native movement broadcast.
++            // Validate and enter its borrow scope once; every recipient still
++            // passes through the original SendPacket and byte policies.
++            internal static void BroadcastPlayerControls(MemoryStream stream, int ignoreClient)
++            {
++                ArraySegment<byte> segment = default;
++                bool borrow = CreatePacketWriter == null && stream.TryGetBuffer(out segment) &&
++                    segment.Offset == 0 && segment.Count >= 3 &&
++                    BitConverter.ToUInt16(segment.Array, 0) == segment.Count;
++                byte[] previous = borrowedPacket;
++                int previousLength = borrowedLength;
++                if (borrow)
++                {
++                    borrowedPacket = segment.Array;
++                    borrowedLength = segment.Count;
++                }
++                try
++                {
++                    for (int client = 0; client < 256; client++)
++                    {
++                        if (client == ignoreClient || !Terraria.NetMessage.buffer[client].broadcast ||
++                            !Terraria.Netplay.Clients[client].IsConnected()) continue;
++                        if (borrow) Terraria.NetMessage.SendPacket(segment.Array, client);
++                        else SendSerializedPacket(stream, client);
++                    }
++                }
++                finally
++                {
++                    if (borrow)
++                    {
++                        borrowedPacket = previous;
++                        borrowedLength = previousLength;
++                    }
++                }
+             }
+ 
+             // The generated mutable SendPacket hook calls this only on its observed

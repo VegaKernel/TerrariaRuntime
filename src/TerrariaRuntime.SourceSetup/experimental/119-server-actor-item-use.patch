@@ -1,0 +1,669 @@
+--- a/original/TerrariaRuntime/ServerPlayerActors.cs
++++ b/candidate/TerrariaRuntime/ServerPlayerActors.cs
+@@ -3,6 +3,7 @@
+ using Microsoft.Xna.Framework;
+ using Terraria;
+ using Terraria.ID;
++using Terraria.GameContent.Creative;
+ 
+ namespace TerrariaRuntime;
+ 
+@@ -10,10 +11,18 @@
+ public sealed class ServerPlayerActor
+ {
+     internal ServerPlayerActor(int slot, Player player) { Slot = slot; Player = player; }
++    public Guid Id { get; } = Guid.NewGuid();
+     public int Slot { get; }
+     public Player Player { get; }
+     public bool IsCurrent => ServerPlayerActors.IsCurrent(this);
+     private bool left, right, jump;
++    internal ServerPlayerDuel Duel;
++    internal ServerPlayerHumanDuel HumanDuel;
++    private int weaponSlot = -1;
++    private Vector2 aim;
++    private Item weaponItem;
++    private int weaponType, spawningProjectile;
++    private Func<int, int, int, bool> authorizeShot;
+     private uint publishedAt;
+ 
+     public bool SetMovement(bool left, bool right, bool jump)
+@@ -25,6 +34,163 @@
+         return true;
+     }
+ 
++    // Deliberately narrow native compatibility list. Complex weapons need a
++    // qualified explicit aim/item-use boundary before being admitted.
++    public static bool SupportsWeapon(Item item) => item != null && !item.IsAir &&
++        (SupportsMelee(item) || SupportsRanged(item) || SupportsMagic(item));
++    internal static bool SupportsMelee(Item item) => item.type is ItemID.WoodenSword or ItemID.CopperBroadsword or
++        ItemID.TinBroadsword or ItemID.IronBroadsword or ItemID.LeadBroadsword or ItemID.SilverBroadsword or
++        ItemID.TungstenBroadsword or ItemID.GoldBroadsword or ItemID.PlatinumBroadsword or
++        ItemID.CactusSword or ItemID.EbonwoodSword or ItemID.ShadewoodSword or ItemID.RichMahoganySword or
++        ItemID.PearlwoodSword or ItemID.PalmWoodSword or ItemID.BorealWoodSword;
++    internal static bool SupportsBow(Item item) => item.type is ItemID.WoodenBow or ItemID.CopperBow or ItemID.TinBow or
++        ItemID.IronBow or ItemID.LeadBow or ItemID.SilverBow or ItemID.TungstenBow or ItemID.GoldBow or ItemID.PlatinumBow or
++        ItemID.EbonwoodBow or ItemID.ShadewoodBow or ItemID.RichMahoganyBow or ItemID.PearlwoodBow or
++        ItemID.PalmWoodBow or ItemID.BorealWoodBow;
++
++    internal static bool SupportsRanged(Item item) => SupportsBow(item) || item.type is ItemID.FlintlockPistol or ItemID.Musket or ItemID.Handgun or ItemID.TheUndertaker or ItemID.Revolver or
++        ItemID.PhoenixBlaster or ItemID.Shotgun or ItemID.Boomstick or ItemID.TacticalShotgun;
++
++    internal static bool SupportsMagic(Item item) => item.type is ItemID.AmethystStaff or ItemID.TopazStaff or
++        ItemID.SapphireStaff or ItemID.EmeraldStaff or ItemID.RubyStaff or ItemID.DiamondStaff or ItemID.AmberStaff;
++
++    private static bool SupportsShot(Item item, int ammo, int projectile)
++    {
++        if (SupportsMelee(item)) return ammo == 0 && projectile == 0;
++        if (SupportsMagic(item)) return ammo == 0 && projectile == item.shoot && projectile is
++            ProjectileID.AmethystBolt or ProjectileID.TopazBolt or ProjectileID.SapphireBolt or ProjectileID.EmeraldBolt or
++            ProjectileID.RubyBolt or ProjectileID.DiamondBolt or ProjectileID.AmberBolt;
++        if (SupportsBow(item)) return (ammo, projectile) is
++            (ItemID.WoodenArrow, ProjectileID.WoodenArrowFriendly) or (ItemID.FlamingArrow, ProjectileID.FireArrow) or
++            (ItemID.FrostburnArrow, ProjectileID.FrostburnArrow) or (ItemID.UnholyArrow, ProjectileID.UnholyArrow) or
++            (ItemID.JestersArrow, ProjectileID.JestersArrow);
++        return SupportsRanged(item) && ((ammo, projectile) is
++            (ItemID.MusketBall, ProjectileID.Bullet) or (ItemID.SilverBullet, ProjectileID.SilverBullet) or
++            (ItemID.TungstenBullet, ProjectileID.Bullet));
++    }
++
++    /// <summary>Native, non-consuming selection; no assumption about the selected ammunition slot.</summary>
++    public bool TryGetWeaponShot(Item item, out int ammo, out int projectile)
++    {
++        ammo = 0;
++        projectile = 0;
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent || !SupportsWeapon(item)) return false;
++        if (SupportsMelee(item)) return true;
++        projectile = item.shoot;
++        if (SupportsMagic(item)) return SupportsShot(item, ammo, projectile);
++        float speed = item.shootSpeed, knockback = item.knockBack;
++        int damage = Player.GetWeaponDamage(item);
++        bool canShoot = false;
++        Player.PickAmmo(item, ref projectile, ref speed, ref canShoot, ref damage, ref knockback, out ammo, dontConsume: true);
++        return canShoot && SupportsShot(item, ammo, projectile);
++    }
++
++    private bool IsCurrentWeapon(Item item) => IsCurrent && weaponSlot >= 0 &&
++        ReferenceEquals(weaponItem, item) && item.type == weaponType && ReferenceEquals(Player.inventory[weaponSlot], item);
++
++    internal bool AuthorizesShot(Item item, int ammo, int projectile)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrentWeapon(item) || !SupportsShot(item, ammo, projectile)) return false;
++        try
++        {
++            return (authorizeShot == null || authorizeShot(item.type, ammo, projectile)) && IsCurrentWeapon(item);
++        }
++        catch { return false; }
++    }
++
++    internal bool CanSpawnWeaponProjectile(Item item, int projectile) =>
++        ServerPlayerActors.IsWorldThread && spawningProjectile > 0 && spawningProjectile == projectile && IsCurrentWeapon(item);
++
++    internal void SpawnWeaponProjectile(Item item, Vector2 position, Vector2 velocity, int ammo, int projectile, int damage, float knockback)
++    {
++        if (!AuthorizesShot(item, ammo, projectile)) return;
++        spawningProjectile = projectile;
++        try { Projectile.NewProjectile(Player.GetProjectileSource_Item(item), position, velocity, projectile, damage, knockback, Slot); }
++        finally { spawningProjectile = 0; }
++    }
++
++    public ServerPlayerActor DuelOpponent => Duel?.Opponent(this);
++    public Player HumanDuelOpponent => HumanDuel is { IsCurrent: true } duel ? duel.Human : null;
++    internal Player ExactDuelTarget => DuelOpponent?.Player ?? HumanDuelOpponent;
++
++    /// <summary>Explicit melee-only sparring against a current, opted-in native network player.
++    /// The host supplies session and content authorization; no client damage packet is accepted here.</summary>
++    public bool StartHumanDuel(Player human, Func<bool> sessionCurrent, Func<int, bool> allowWeapon)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent || Player.dead || human == null ||
++            sessionCurrent == null || allowWeapon == null ||
++            !ServerPlayerActors.CanStartHumanDuel(this, human, sessionCurrent)) return false;
++        StopDuel();
++        HumanDuel = new ServerPlayerHumanDuel(this, human, sessionCurrent, allowWeapon);
++        ServerPlayerActors.RegisterHumanDuel(HumanDuel);
++        Player.hostile = true;
++        NetMessage.TrySendData(MessageID.TogglePVP, -1, Slot, null, Slot);
++        return true;
++    }
++    public bool StartDuel(ServerPlayerActor opponent)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent || opponent == null || !opponent.IsCurrent ||
++            ReferenceEquals(this, opponent) || Player.dead || opponent.Player.dead) return false;
++        StopDuel();
++        opponent.StopDuel();
++        Duel = opponent.Duel = new ServerPlayerDuel(this, opponent);
++        return true;
++    }
++
++    public void StopDuel()
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent) return;
++        if (HumanDuel is { } human)
++        {
++            HumanDuel = null;
++            ServerPlayerActors.UnregisterHumanDuel(human);
++            Player.hostile = false;
++            NetMessage.TrySendData(MessageID.TogglePVP, -1, Slot, null, Slot);
++            StopWeaponUse();
++        }
++        if (Duel == null) return;
++        var opponent = Duel.Opponent(this);
++        Duel = null;
++        StopWeaponUse();
++        if (opponent != null)
++        {
++            opponent.Duel = null;
++            opponent.StopWeaponUse();
++        }
++    }
++
++    public bool SetWeaponUse(int slot, Vector2 target, Func<int, int, int, bool> authorize = null)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent || (uint)slot >= 10 ||
++            !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !SupportsWeapon(Player.inventory[slot]) ||
++            HumanDuel != null && !SupportsMelee(Player.inventory[slot])) return false;
++        weaponSlot = slot;
++        weaponItem = Player.inventory[slot];
++        weaponType = weaponItem.type;
++        authorizeShot = authorize;
++        aim = target;
++        return true;
++    }
++
++    public void StopWeaponUse()
++    {
++        if (ServerPlayerActors.IsWorldThread && IsCurrent) { weaponSlot = -1; weaponItem = null; authorizeShot = null; Player.controlUseItem = false; }
++    }
++
++    internal bool TryGetWeaponAim(Item item, out Vector2 target)
++    {
++        target = aim;
++        return weaponSlot >= 0 && Player.selectedItem == weaponSlot && ReferenceEquals(Player.inventory[weaponSlot], item) && ReferenceEquals(weaponItem, item) && item.type == weaponType && SupportsWeapon(item);
++    }
++
++    public bool GodMode => IsCurrent && CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>().IsEnabledForPlayer(Slot);
++    public bool SetGodMode(bool enabled)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent) return false;
++        if (GodMode != enabled) CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>().SetEnabledState(Slot, enabled);
++        return true;
++    }
++
+     public bool Remove() => ServerPlayerActors.Remove(this);
+ 
+     internal void ApplyControls()
+@@ -32,8 +198,18 @@
+         Player.controlLeft = left;
+         Player.controlRight = right;
+         Player.controlJump = jump;
+-        // Item use, tile edits and combat are not part of the actor MVP.
+         Player.controlUseItem = Player.controlUseTile = false;
++        if (HumanDuel != null && HumanDuelOpponent == null) StopDuel();
++        if (weaponSlot < 0 || Player.dead || !ReferenceEquals(Player.inventory[weaponSlot], weaponItem) || weaponItem.type != weaponType || !SupportsWeapon(weaponItem)) return;
++        if (Player.itemAnimation == 0 && Player.itemTime == 0)
++        {
++            Player.selectedItemState.Select(weaponSlot);
++            if (!TryGetWeaponShot(weaponItem, out int ammo, out int projectile) || !AuthorizesShot(weaponItem, ammo, projectile)) return;
++            if (SupportsMagic(weaponItem) && Player.statMana < (int)(weaponItem.mana * Player.manaCost)) return;
++            Player.controlUseItem = Player.releaseUseItem;
++        }
++        if (!left && !right && Math.Abs(aim.X - Player.Center.X) > 1)
++            Player.ChangeDir(aim.X > Player.Center.X ? 1 : -1);
+     }
+ 
+     internal void PublishMovement()
+@@ -42,6 +218,35 @@
+         if (!IsCurrent || unchecked(now - publishedAt) < 3) return;
+         publishedAt = now;
+         NetMessage.SendData(MessageID.PlayerControls, -1, Slot, null, Slot);
++    }
++}
++
++internal sealed class ServerPlayerDuel(ServerPlayerActor first, ServerPlayerActor second)
++{
++    internal ServerPlayerActor Opponent(ServerPlayerActor actor)
++    {
++        var opponent = ReferenceEquals(actor, first) ? second : ReferenceEquals(actor, second) ? first : null;
++        return opponent != null && actor.IsCurrent && opponent.IsCurrent &&
++            ReferenceEquals(actor.Duel, this) && ReferenceEquals(opponent.Duel, this) ? opponent : null;
++    }
++}
++
++internal sealed class ServerPlayerHumanDuel(ServerPlayerActor actor, Player human, Func<bool> sessionCurrent, Func<int, bool> allowWeapon)
++{
++    internal ServerPlayerActor Actor => actor;
++    internal Player Human => human;
++    internal bool IsCurrent => actor.IsCurrent && !actor.Player.dead && actor.Player.hostile && ReferenceEquals(actor.HumanDuel, this) &&
++        ServerPlayerActors.IsExactHuman(human) && Authorized();
++    private bool Authorized()
++    {
++        try { return sessionCurrent(); }
++        catch { return false; }
++    }
++    internal bool CanUseWeapon(Item weapon)
++    {
++        if (!IsCurrent || !ServerPlayerActor.SupportsMelee(weapon)) return false;
++        try { return allowWeapon(weapon.type); }
++        catch { return false; }
+     }
+ }
+ 
+@@ -51,6 +256,8 @@
+     private static readonly object gate = new();
+     private static readonly ServerPlayerActor[] actors = new ServerPlayerActor[255];
+     private static readonly bool[] claimed = new bool[255];
++    private static readonly ServerPlayerHumanDuel[] humanDuels = new ServerPlayerHumanDuel[255];
++    private static int humanDuelCount;
+     private static int count;
+     private static int worldThread;
+     public static bool HasActors => Volatile.Read(ref count) != 0;
+@@ -58,11 +265,82 @@
+     public static bool IsActorSlot(int slot) => HasActors && (uint)slot < (uint)actors.Length && Volatile.Read(ref actors[slot]) != null;
+     internal static bool IsCurrent(ServerPlayerActor actor) => IsActorSlot(actor.Slot) &&
+         ReferenceEquals(Volatile.Read(ref actors[actor.Slot]), actor) && ReferenceEquals(Main.player[actor.Slot], actor.Player);
+-    internal static ServerPlayerActor GetActorForUpdate(int slot) => HasActors ? Volatile.Read(ref actors[slot]) : null;
++    internal static ServerPlayerActor GetActorForUpdate(int slot) => IsActorSlot(slot) ? Volatile.Read(ref actors[slot]) : null;
++    public static bool TryGetActor(Player player, out ServerPlayerActor actor)
++    {
++        actor = player == null ? null : GetActorForUpdate(player.whoAmI);
++        if (actor != null && actor.IsCurrent && ReferenceEquals(actor.Player, player)) return true;
++        actor = null;
++        return false;
++    }
++
++    public static bool TryGetProjectileActor(Projectile projectile, out ServerPlayerActor actor)
++    {
++        actor = projectile?.TerrariaRuntimeActorOwner;
++        if (actor != null && actor.IsCurrent && projectile.active &&
++            (uint)projectile.whoAmI < (uint)Main.projectile.Length &&
++            ReferenceEquals(Main.projectile[projectile.whoAmI], projectile)) return true;
++        actor = null;
++        return false;
++    }
++
++    internal static bool IsExactHuman(Player human) => human != null && (uint)human.whoAmI < 255 &&
++        !IsActorSlot(human.whoAmI) && ReferenceEquals(Main.player[human.whoAmI], human) &&
++        human.active && human.hostile && !human.dead && !human.ghost;
++
++    internal static bool CanStartHumanDuel(ServerPlayerActor actor, Player human, Func<bool> sessionCurrent)
++    {
++        if (!IsExactHuman(human)) return false;
++        if (humanDuels[human.whoAmI] is { } prior && !ReferenceEquals(prior.Actor, actor))
++        {
++            if (prior.IsCurrent) return false;
++            prior.Actor.StopDuel();
++            UnregisterHumanDuel(prior);
++        }
++        try { return sessionCurrent(); }
++        catch { return false; }
++    }
++
++    internal static void RegisterHumanDuel(ServerPlayerHumanDuel duel)
++    {
++        humanDuels[duel.Human.whoAmI] = duel;
++        humanDuelCount++;
++    }
++
++    internal static void UnregisterHumanDuel(ServerPlayerHumanDuel duel)
++    {
++        int slot = duel.Human.whoAmI;
++        if ((uint)slot < 255 && ReferenceEquals(humanDuels[slot], duel))
++        {
++            humanDuels[slot] = null;
++            humanDuelCount--;
++        }
++    }
++
++    internal static ServerPlayerHumanDuel GetHumanDuel(Player player)
++    {
++        if (humanDuelCount == 0 || player == null || (uint)player.whoAmI >= 255) return null;
++        var duel = humanDuels[player.whoAmI];
++        return duel != null && ReferenceEquals(duel.Human, player) && duel.IsCurrent ? duel : null;
++    }
++
++    public static bool TryGetHumanDuelActor(Player player, out ServerPlayerActor actor)
++    {
++        actor = GetHumanDuel(player)?.Actor;
++        return actor != null;
++    }
++
++    internal static bool NeedsActorMeleeStyle(Player player, Item item) =>
++        IsActorSlot(player.whoAmI) && ServerPlayerActor.SupportsWeapon(item) ||
++        humanDuelCount != 0 && ServerPlayerActor.SupportsMelee(item) && GetHumanDuel(player) != null;
++
++    internal static bool OwnsProjectile(Projectile projectile) => projectile.TerrariaRuntimeActorOwner is { } owner && owner.IsCurrent;
+ 
+     internal static void BeginWorld() => Volatile.Write(ref worldThread, Environment.CurrentManagedThreadId);
+     internal static void EndWorld()
+     {
++        foreach (var actor in actors)
++            if (actor != null) { try { Remove(actor); } catch { /* world is stopping */ } }
+         lock (gate)
+         {
+             for (int slot = 0; slot < actors.Length; slot++)
+@@ -71,6 +349,8 @@
+                 actor.Player.active = false;
+                 Volatile.Write(ref actors[slot], null);
+             }
++            Array.Clear(humanDuels);
++            humanDuelCount = 0;
+             Volatile.Write(ref count, 0);
+             Volatile.Write(ref worldThread, 0);
+         }
+@@ -109,6 +389,9 @@
+         if (slot < 0) return false;
+         try
+         {
++            // A recycled human slot must not become the owner of existing projectiles.
++            foreach (var projectile in Main.projectile)
++                if (projectile != null && projectile.active && projectile.owner == slot) projectile.Despawn();
+             var player = new Player { whoAmI = slot, name = name, statLife = 100, statLifeMax = 100, statMana = 20, statManaMax = 20 };
+             player.Center = center;
+             player.active = true;
+@@ -119,6 +402,7 @@
+                 Volatile.Write(ref actors[slot], actor);
+                 Interlocked.Increment(ref count);
+             }
++            actor.SetGodMode(false);
+             NetMessage.SyncOnePlayer(slot, -1, slot);
+             return true;
+         }
+@@ -134,14 +418,29 @@
+     internal static bool Remove(ServerPlayerActor actor)
+     {
+         if (!IsWorldThread || !IsCurrent(actor)) return false;
+-        actor.Player.active = false;
+-        try { NetMessage.SendData(MessageID.PlayerActive, -1, actor.Slot, null, actor.Slot, 0f); }
++        try
++        {
++            actor.StopDuel();
++            actor.StopWeaponUse();
++            try { actor.SetGodMode(false); }
++            finally
++            {
++                foreach (var projectile in Main.projectile)
++                    if (projectile != null && ReferenceEquals(projectile.TerrariaRuntimeActorOwner, actor))
++                    { projectile.Despawn(); projectile.TerrariaRuntimeActorOwner = null; }
++            }
++        }
+         finally
+         {
+-            lock (gate)
++            actor.Player.active = false;
++            try { NetMessage.TrySendData(MessageID.PlayerActive, -1, actor.Slot, null, actor.Slot, 0f); }
++            finally
+             {
+-                Volatile.Write(ref actors[actor.Slot], null);
+-                Interlocked.Decrement(ref count);
++                lock (gate)
++                {
++                    Volatile.Write(ref actors[actor.Slot], null);
++                    Interlocked.Decrement(ref count);
++                }
+             }
+         }
+         return true;
+--- a/original/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -43092,7 +43092,7 @@
+ 				itemRotation = 0f;
+ 			}
+ 			bool flag2 = ItemCheck_TryStartUse(item);
+-			if (whoAmI == Main.myPlayer)
++			if (whoAmI == Main.myPlayer || TerrariaRuntime.ServerPlayerActors.IsActorSlot(whoAmI))
+ 			{
+ 				if (flag2 != lastItemUseAttemptSuccess)
+ 				{
+@@ -43203,6 +43203,16 @@
+ 			if (whoAmI == Main.myPlayer)
+ 			{
+ 				ItemCheck_OwnerOnlyCode(ref context, item, weaponDamage, heldItemFrame);
++			}
++			else if (TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(whoAmI) is { } actor && actor.TryGetWeaponAim(item, out var target))
++			{
++				ItemCheck_ServerActorWeapon(actor, item, weaponDamage, heldItemFrame, target);
++			}
++			else if (itemAnimation > 0 && TerrariaRuntime.ServerPlayerActors.GetHumanDuel(this) is { } humanDuel &&
++				humanDuel.CanUseWeapon(item))
++			{
++				ItemCheck_GetMeleeHitbox(item, heldItemFrame, out var dontAttack, out var hitbox);
++				if (!dontAttack) ItemCheck_MeleeHitPVP(item, hitbox, weaponDamage, GetWeaponKnockback(item, item.knockBack));
+ 			}
+ 			if (ItemTimeIsZero && itemAnimation > 0)
+ 			{
+@@ -43727,7 +43737,7 @@
+ 	public Rectangle AnimatePlayerAndGetItemFrame(float mountOffset, Item sItem)
+ 	{
+ 		Item item = ((itemAnimation > 0 && sItem.IsAir) ? lastVisualizedSelectedItem : sItem);
+-		Rectangle drawHitbox = Item.GetDrawHitbox(item.type, this);
++		Rectangle drawHitbox = Main.dedServ && TerrariaRuntime.ServerPlayerActors.NeedsActorMeleeStyle(this, item) ? new Rectangle(0, 0, 32, 32) : Item.GetDrawHitbox(item.type, this);
+ 		compositeFrontArm.enabled = false;
+ 		compositeBackArm.enabled = false;
+ 		if (itemAnimation > 0)
+@@ -43803,6 +43813,63 @@
+ 		{
+ 			previewPlaceStyle = TECritterAnchor.GetLeashedCritterPrototype(sItem.type).anchorStyle;
+ 		}
++	}
++
++	// Server actor entry point: native timing, native hitboxes and native ammo.
++	// Never execute the client mouse/placement/PvP paths for a server actor.
++	private void ItemCheck_ServerActorWeapon(TerrariaRuntime.ServerPlayerActor actor, Item item, int weaponDamage, Rectangle frame, Vector2 target)
++	{
++		if (itemAnimation <= 0) return;
++		if (TerrariaRuntime.ServerPlayerActor.SupportsMelee(item))
++		{
++			if (!actor.AuthorizesShot(item, 0, 0)) return;
++			ItemCheck_GetMeleeHitbox(item, frame, out var dontAttack, out var hitbox);
++			if (!dontAttack)
++			{
++				UpdateMeleeHitCooldowns();
++				if (actor.HumanDuel != null || actor.Duel != null)
++                {
++                    if (actor.ExactDuelTarget != null) ItemCheck_MeleeHitPVP(item, hitbox, weaponDamage, GetWeaponKnockback(item, item.knockBack));
++                }
++                else ItemCheck_MeleeHitNPCs(item, hitbox, weaponDamage, GetWeaponKnockback(item, item.knockBack));
++			}
++			return;
++		}
++		if (!ItemTimeIsZero || !actor.TryGetWeaponShot(item, out int expectedAmmo, out int expectedProjectile) ||
++			!actor.AuthorizesShot(item, expectedAmmo, expectedProjectile)) return;
++		Vector2 delta = target - MountedCenter;
++		if (delta.LengthSquared() < 1f) return;
++		int type = item.shoot, damage = weaponDamage, ammo = 0;
++		float speed = item.shootSpeed, knockBack = item.knockBack;
++		if (item.useAmmo != 0)
++		{
++			bool canShoot = false;
++			PickAmmo(item, ref type, ref speed, ref canShoot, ref damage, ref knockBack, out ammo);
++			if (!canShoot || type != expectedProjectile || ammo != expectedAmmo) return;
++		}
++		delta.Normalize();
++		itemRotation = (float)Math.Atan2(delta.Y * direction, delta.X * direction);
++		ApplyItemTime(item);
++		float shotKnockback = GetWeaponKnockback(item, knockBack);
++		Vector2 velocity = delta * speed;
++		// One native PickAmmo/ApplyItemTime per trigger, not per pellet.
++		int pellets = item.type switch
++		{
++			ItemID.Shotgun => Main.rand.Next(4, 6),
++			ItemID.Boomstick => Main.rand.Next(3, 5),
++			ItemID.TacticalShotgun => 6,
++			_ => 1
++		};
++		int spread = item.type == ItemID.Boomstick ? 35 : 40;
++		float scale = item.type == ItemID.Boomstick ? 0.04f : 0.05f;
++		for (int pellet = 0; pellet < pellets; pellet++)
++		{
++			Vector2 shot = pellets == 1 ? velocity : velocity + new Vector2(
++				Main.rand.Next(-spread, spread + 1) * scale, Main.rand.Next(-spread, spread + 1) * scale);
++			actor.SpawnWeaponProjectile(item, MountedCenter, shot, ammo, type, damage, shotKnockback);
++		}
++		NetMessage.TrySendData(41, -1, -1, null, whoAmI);
++		if (item.mana > 0) NetMessage.TrySendData(42, -1, whoAmI, null, whoAmI);
+ 	}
+ 
+ 	private void ItemCheck_OwnerOnlyCode(ref ItemCheckContext context, Item sItem, int weaponDamage, Rectangle heldItemFrame)
+@@ -44459,14 +44526,19 @@
+ 
+ 	internal void terraria_runtime_on_ItemCheck_MeleeHitPVP(global::Terraria.Item sItem, global::Microsoft.Xna.Framework.Rectangle itemRectangle, int damage, float knockBack)
+ 	{
+-		if (!hostile)
++		var duelActor = TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(whoAmI);
++        var humanDuel = duelActor == null ? TerrariaRuntime.ServerPlayerActors.GetHumanDuel(this) : null;
++        Player duelTarget = duelActor?.ExactDuelTarget ?? humanDuel?.Actor.Player;
++        bool scopedDuel = duelActor != null || humanDuel != null;
++        if (scopedDuel ? duelTarget == null || attackCD > 0 || humanDuel != null && !humanDuel.CanUseWeapon(sItem) : !hostile)
+ 		{
+ 			return;
+ 		}
+ 		for (int i = 0; i < 255; i++)
+ 		{
+-			Player player = Main.player[i];
+-			if (i == whoAmI || !player.active || !player.hostile || player.immune || player.dead || (team != 0 && team == player.team) || !itemRectangle.Intersects(player.Hitbox) || !CanHit(player))
++			if (scopedDuel ? i != duelTarget.whoAmI : TerrariaRuntime.ServerPlayerActors.IsActorSlot(i)) continue;
++            Player player = Main.player[i];
++			if (i == whoAmI || scopedDuel && !ReferenceEquals(duelTarget, player) || !player.active || (!scopedDuel && (!player.hostile || (team != 0 && team == player.team))) || player.immune || player.dead || !itemRectangle.Intersects(player.Hitbox) || !CanHit(player))
+ 			{
+ 				continue;
+ 			}
+@@ -44530,6 +44602,7 @@
+ 			if (Main.netMode != 0)
+ 			{
+ 				NetMessage.SendPlayerHurt(i, playerDeathReason, num, direction, flag, pvp: true);
++				if (scopedDuel) NetMessage.TrySendData(16, -1, -1, null, i);
+ 			}
+ 			ApplyAttackCooldown();
+ 		}
+@@ -51338,7 +51411,7 @@
+ 
+ 	public void ItemCheck_ApplyUseStyle(float mountOffset, Item sItem, Rectangle heldItemFrame)
+ 	{
+-		if (Main.dedServ)
++		if (Main.dedServ && !TerrariaRuntime.ServerPlayerActors.NeedsActorMeleeStyle(this, sItem))
+ 		{
+ 			return;
+ 		}
+--- a/original/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -10912,6 +10912,8 @@
+ 		}
+ 		Projectile projectile = Main.projectile[num];
+ 		projectile.Despawn();
++		projectile.TerrariaRuntimeActorOwner = null;
++        projectile.TerrariaRuntimeActorDuel = null;
+ 		if (Main.NoPooling)
+ 		{
+ 			projectile = (Main.projectile[num] = new Projectile());
+@@ -10942,7 +10944,9 @@
+ 		{
+ 			Owner = Main.myPlayer;
+ 		}
+-		bool num = Owner == Main.myPlayer;
++		var actor = TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(Owner);
++		if (actor != null && (spawnSource is not EntitySource_ItemUse use || !ReferenceEquals(use.Entity, actor.Player) || !actor.CanSpawnWeaponProjectile(use.Item, Type))) actor = null;
++		bool num = Owner == Main.myPlayer || actor != null;
+ 		Invariant.Assert(num, "NewProjectile owner ({0}) != myPlayer ({1}). Will not sync or do damage!", Owner, Main.myPlayer);
+ 		if (!num)
+ 		{
+@@ -10953,6 +10957,14 @@
+ 		projectile.position.X = X - (float)projectile.width * 0.5f;
+ 		projectile.position.Y = Y - (float)projectile.height * 0.5f;
+ 		projectile.owner = Owner;
++		if (actor != null)
++		{
++			int slot = projectile.whoAmI;
++			do { projectile.key = new ProjectileKey(Owner, slot, ++slotGenerations[slot]); } while ((int)projectile.key == 0);
++			keyToIndex[Owner, slot] = slot;
++			projectile.TerrariaRuntimeActorOwner = actor;
++            projectile.TerrariaRuntimeActorDuel = actor.Duel;
++		}
+ 		projectile.velocity.X = SpeedX;
+ 		projectile.velocity.Y = SpeedY;
+ 		projectile.damage = Damage;
+@@ -12440,6 +12452,9 @@
+ 		return true;
+ 	}
+ 
++	internal TerrariaRuntime.ServerPlayerActor TerrariaRuntimeActorOwner;
++    internal TerrariaRuntime.ServerPlayerDuel TerrariaRuntimeActorDuel;
++
+ 	public void Damage()
+ 	{
+ 		if (DebugOptions.DrawHitboxes)
+@@ -12463,6 +12478,12 @@
+ 				float projectileSpecificDamageMultiplier = Damage_GetProjectileSpecificDamageMultiplier();
+ 				Damage_PVE(projRectangle, projectileSpecificDamageMultiplier);
+ 				Damage_PVP(projRectangle, projectileSpecificDamageMultiplier);
++			}
++			else if (TerrariaRuntime.ServerPlayerActors.OwnsProjectile(this))
++			{
++				if (TerrariaRuntimeActorDuel == null) Damage_PVE(projRectangle, Damage_GetProjectileSpecificDamageMultiplier());
++                else if (TerrariaRuntimeActorDuel.Opponent(TerrariaRuntimeActorOwner) != null)
++                    Damage_PVP(projRectangle, Damage_GetProjectileSpecificDamageMultiplier());
+ 			}
+ 			if (Main.netMode != 2)
+ 			{
+@@ -13635,7 +13656,7 @@
+ 		}
+ 		NPCKillAttempt attempt = new NPCKillAttempt(targetNPC);
+ 		NPCDamageTracker.SetSourceForNextHit(targetNPC, PlayerNPCHitSource.FromProjectile(type));
+-		Invariant.Assert(Main.netMode == 0 || owner == Main.myPlayer, "Cannot simulate someone else's projectile dealing damage. ({0})", this);
++		Invariant.Assert(Main.netMode == 0 || owner == Main.myPlayer || TerrariaRuntime.ServerPlayerActors.OwnsProjectile(this), "Cannot simulate someone else's projectile dealing damage. ({0})", this);
+ 		Invariant.Assert(Main.netMode != 1 || ownedBySomeone, "Must be ownedBySomeone to do damage on client. ({0})", this);
+ 		int num38 = targetNPC.StrikeNPC(dmg, num5, num37, crit, fromNet: false, ownedBySomeone ? owner : 255, entity: this);
+ 		if (ownedBySomeone && attempt.DidNPCDie())
+@@ -14584,18 +14605,20 @@
+ 
+ 	internal void terraria_runtime_on_Damage_PVP(global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier)
+ 	{
+-		if (damage <= 0 || !Main.player[Main.myPlayer].hostile)
++		var duelActor = TerrariaRuntimeActorOwner;
++        var duelOpponent = TerrariaRuntimeActorDuel?.Opponent(duelActor);
++        if (damage <= 0 || (duelActor != null ? duelOpponent == null : !Main.player[Main.myPlayer].hostile))
+ 		{
+ 			return;
+ 		}
+ 		for (int i = 0; i < 255; i++)
+ 		{
+-			if (i == owner)
++			if (i == owner || (duelActor != null ? i != duelOpponent.Slot : TerrariaRuntime.ServerPlayerActors.IsActorSlot(i)))
+ 			{
+ 				continue;
+ 			}
+ 			Player player = Main.player[i];
+-			if (!player.active || player.dead || player.immune || !player.hostile || playerImmune[i] > 0 || (Main.player[Main.myPlayer].team != 0 && Main.player[Main.myPlayer].team == player.team))
++			if (!player.active || player.dead || player.immune || playerImmune[i] > 0 || (duelActor == null && (!player.hostile || (Main.player[Main.myPlayer].team != 0 && Main.player[Main.myPlayer].team == player.team))))
+ 			{
+ 				continue;
+ 			}
+@@ -71662,12 +71685,14 @@
+ 		{
+ 			OnKillOrDespawn();
+ 			active = false;
+-			if (owner == Main.myPlayer)
++			if (owner == Main.myPlayer || TerrariaRuntime.ServerPlayerActors.OwnsProjectile(this))
+ 			{
+ 				NetMessage.TrySendData(29, -1, -1, null, key, float.NaN, float.NaN);
+ 			}
+ 		}
+-	}
++	    TerrariaRuntimeActorOwner = null;
++        TerrariaRuntimeActorDuel = null;
++    }
+ 
+ 	private void OnKillOrDespawn()
+ 	{
+@@ -71694,10 +71719,12 @@
+ 		if ((int)projectileKey == (int)key)
+ 		{
+ 			active = false;
+-			if (owner == Main.myPlayer && Main.netMode != 0)
++			if ((owner == Main.myPlayer || TerrariaRuntime.ServerPlayerActors.OwnsProjectile(this)) && Main.netMode != 0)
+ 			{
+ 				NetMessage.SendData(29, -1, -1, null, key, vector.X, vector.Y);
+ 			}
++            TerrariaRuntimeActorOwner = null;
++            TerrariaRuntimeActorDuel = null;
+ 		}
+ 	}
+ 

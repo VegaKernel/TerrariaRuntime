@@ -1,0 +1,213 @@
+--- a/original/Terraria/Netplay.cs
++++ b/candidate/Terraria/Netplay.cs
+@@ -266,8 +266,12 @@
+ 			int num = FindNextOpenClientSlot();
+ 			if (num != -1)
+ 			{
+-				Clients[num].Reset();
+-				Clients[num].Activate(result);
++				try
++				{
++					Clients[num].Reset();
++					Clients[num].Activate(result);
++				}
++				finally { TerrariaRuntime.ServerPlayerActors.ReleaseConnectionClaim(num); }
+ 				NetMessage.SendData(163, num);
+ 				Console.WriteLine(Language.GetTextValue("Net.ClientConnecting", result.GetRemoteAddress()));
+ 			}
+@@ -866,14 +870,7 @@
+ 
+ 	private static int FindNextOpenClientSlot()
+ 	{
+-		for (int i = 0; i < Main.maxNetPlayers; i++)
+-		{
+-			if (Clients[i].Status == RemoteClient.ConnStatus.Free)
+-			{
+-				return i;
+-			}
+-		}
+-		return -1;
++		return TerrariaRuntime.ServerPlayerActors.ClaimConnectionSlot();
+ 	}
+ 
+ 	public static void StartSocialClient(ISocket socket)
+--- a/original/Terraria/NetMessage.cs
++++ b/candidate/Terraria/NetMessage.cs
+@@ -127,7 +127,7 @@
+ 
+ 	public static void orig_SendData(int msgType, int remoteClient = -1, int ignoreClient = -1, NetworkText text = null, int number = 0, float number2 = 0f, float number3 = 0f, float number4 = 0f, int number5 = 0, int number6 = 0, int number7 = 0)
+ 	{
+-		if (Main.netMode == 0)
++		if (Main.netMode == 0 || (Main.netMode == 2 && remoteClient >= 0 && TerrariaRuntime.ServerPlayerActors.IsActorSlot(remoteClient)))
+ 		{
+ 			return;
+ 		}
+@@ -2004,6 +2004,7 @@
+ 
+ 	public static void terraria_runtime_hook_SendPacket(byte[] data, int remoteClient)
+ 	{
++		if (Main.dedServ && TerrariaRuntime.ServerPlayerActors.IsActorSlot(remoteClient)) return;
+ 		try
+ 		{
+ 			ushort num = BitConverter.ToUInt16(data, 0);
+@@ -3082,7 +3083,7 @@
+ 
+ 	public static void SyncOnePlayer(int plr, int toWho, int fromWho)
+ 	{
+-		if (Netplay.Clients[plr].State == 10)
++		if (Netplay.Clients[plr].State == 10 || TerrariaRuntime.ServerPlayerActors.IsActorSlot(plr))
+ 		{
+ 			Invariant.Assert(Main.player[plr].active, "State == 10 but !player.active");
+ 			SendData(14, toWho, fromWho, null, plr, 1f);
+--- /dev/null
++++ b/candidate/TerrariaRuntime/ServerPlayerActors.cs
+@@ -0,0 +1,149 @@
++using System;
++using System.Threading;
++using Microsoft.Xna.Framework;
++using Terraria;
++using Terraria.ID;
++
++namespace TerrariaRuntime;
++
++/// <summary>Native dedicated-server player without a remote client or synthetic socket.</summary>
++public sealed class ServerPlayerActor
++{
++    internal ServerPlayerActor(int slot, Player player) { Slot = slot; Player = player; }
++    public int Slot { get; }
++    public Player Player { get; }
++    public bool IsCurrent => ServerPlayerActors.IsCurrent(this);
++    private bool left, right, jump;
++    private uint publishedAt;
++
++    public bool SetMovement(bool left, bool right, bool jump)
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent) return false;
++        this.left = left && !right;
++        this.right = right && !left;
++        this.jump = jump;
++        return true;
++    }
++
++    public bool Remove() => ServerPlayerActors.Remove(this);
++
++    internal void ApplyControls()
++    {
++        Player.controlLeft = left;
++        Player.controlRight = right;
++        Player.controlJump = jump;
++        // Item use, tile edits and combat are not part of the actor MVP.
++        Player.controlUseItem = Player.controlUseTile = false;
++    }
++
++    internal void PublishMovement()
++    {
++        uint now = Main.GameUpdateCount;
++        if (!IsCurrent || unchecked(now - publishedAt) < 3) return;
++        publishedAt = now;
++        NetMessage.SendData(MessageID.PlayerControls, -1, Slot, null, Slot);
++    }
++}
++
++/// <summary>Coordinates slot ownership with vanilla TCP/Social client admission.</summary>
++public static class ServerPlayerActors
++{
++    private static readonly object gate = new();
++    private static readonly ServerPlayerActor[] actors = new ServerPlayerActor[255];
++    private static readonly bool[] claimed = new bool[255];
++    private static int count;
++    private static int worldThread;
++    public static bool HasActors => Volatile.Read(ref count) != 0;
++    internal static bool IsWorldThread => Volatile.Read(ref worldThread) == Environment.CurrentManagedThreadId;
++    public static bool IsActorSlot(int slot) => HasActors && (uint)slot < (uint)actors.Length && Volatile.Read(ref actors[slot]) != null;
++    internal static bool IsCurrent(ServerPlayerActor actor) => IsActorSlot(actor.Slot) &&
++        ReferenceEquals(Volatile.Read(ref actors[actor.Slot]), actor) && ReferenceEquals(Main.player[actor.Slot], actor.Player);
++    internal static ServerPlayerActor GetActorForUpdate(int slot) => HasActors ? Volatile.Read(ref actors[slot]) : null;
++
++    internal static void BeginWorld() => Volatile.Write(ref worldThread, Environment.CurrentManagedThreadId);
++    internal static void EndWorld()
++    {
++        lock (gate)
++        {
++            for (int slot = 0; slot < actors.Length; slot++)
++            {
++                if (actors[slot] is not { } actor) continue;
++                actor.Player.active = false;
++                Volatile.Write(ref actors[slot], null);
++            }
++            Volatile.Write(ref count, 0);
++            Volatile.Write(ref worldThread, 0);
++        }
++    }
++
++    // The claim spans Reset/Activate but no external callback executes under the gate.
++    public static int ClaimConnectionSlot(int preferred = -1) => ClaimSlot(preferred);
++    public static void ReleaseConnectionClaim(int slot) { if ((uint)slot < (uint)claimed.Length) lock (gate) claimed[slot] = false; }
++    private static int ClaimSlot(int preferred = -1)
++    {
++        lock (gate)
++        {
++            int capacity = Math.Min(Main.maxNetPlayers, actors.Length);
++            if ((uint)preferred < (uint)capacity && TryClaim(preferred)) return preferred;
++            for (int slot = 0; slot < capacity; slot++)
++            {
++                if (TryClaim(slot)) return slot;
++            }
++            return -1;
++        }
++    }
++
++    private static bool TryClaim(int slot)
++    {
++        if (claimed[slot] || actors[slot] != null || Netplay.Clients[slot] is not { Status: RemoteClient.ConnStatus.Free }) return false;
++        claimed[slot] = true;
++        return true;
++    }
++
++    public static bool TryCreate(string name, Vector2 center, out ServerPlayerActor actor)
++    {
++        actor = null;
++        if (!IsWorldThread || !Main.dedServ || Main.netMode != 2 || string.IsNullOrWhiteSpace(name) || name.Length > 20 ||
++            !float.IsFinite(center.X) || !float.IsFinite(center.Y) || !WorldGen.InWorld((int)(center.X / 16), (int)(center.Y / 16), 10)) return false;
++        int slot = ClaimSlot();
++        if (slot < 0) return false;
++        try
++        {
++            var player = new Player { whoAmI = slot, name = name, statLife = 100, statLifeMax = 100, statMana = 20, statManaMax = 20 };
++            player.Center = center;
++            player.active = true;
++            actor = new ServerPlayerActor(slot, player);
++            lock (gate)
++            {
++                Main.player[slot] = player;
++                Volatile.Write(ref actors[slot], actor);
++                Interlocked.Increment(ref count);
++            }
++            NetMessage.SyncOnePlayer(slot, -1, slot);
++            return true;
++        }
++        catch
++        {
++            if (actor != null) Remove(actor);
++            actor = null;
++            throw;
++        }
++        finally { ReleaseConnectionClaim(slot); }
++    }
++
++    internal static bool Remove(ServerPlayerActor actor)
++    {
++        if (!IsWorldThread || !IsCurrent(actor)) return false;
++        actor.Player.active = false;
++        try { NetMessage.SendData(MessageID.PlayerActive, -1, actor.Slot, null, actor.Slot, 0f); }
++        finally
++        {
++            lock (gate)
++            {
++                Volatile.Write(ref actors[actor.Slot], null);
++                Interlocked.Decrement(ref count);
++            }
++        }
++        return true;
++    }
++}

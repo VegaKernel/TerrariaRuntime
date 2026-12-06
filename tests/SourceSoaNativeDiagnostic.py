@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--save", action="store_true")
     parser.add_argument("--verify-detached", action="store_true", help="Verify independent exceptional owners with patch 105.")
     parser.add_argument("--verify-owner-reset", action="store_true")
+    parser.add_argument("--verify-actors", action="store_true")
     parser.add_argument("--concrete", action="store_true", help="Use the unchanged concrete provider probe for generation or cross-reload.")
     args = parser.parse_args()
     assembly, probe = args.assembly.resolve(strict=True), args.probe.resolve(strict=True)
@@ -87,6 +88,10 @@ def main():
         if args.concrete or args.save or args.gameplay_probe:
             parser.error("Owner reset requires an isolated SoA run with exit-nosave and no gameplay probe.")
         env["SOURCE_SOA_VERIFY_OWNER_RESET"] = "1"
+    if args.verify_actors:
+        if args.concrete or args.save or args.gameplay_probe or args.verify_owner_reset:
+            parser.error("Actor verification requires an isolated SoA run with exit-nosave.")
+        env["SOURCE_SOA_VERIFY_ACTORS"] = "1"
     command = ["dotnet", str(assembly), "-world", str(world), "-savedirectory", str(root / "data"),
                "-ip", "127.0.0.1", "-port", str(port), "-maxplayers", "4", "-password", secrets.token_hex(8),
                "-noupnp", "-nogns", "-lang", "1"]
@@ -99,6 +104,7 @@ def main():
         deadline = time.monotonic() + 180
         try:
             ready = None
+            verified = False
             while time.monotonic() < deadline:
                 log = stdout.read_text(encoding="utf-8", errors="replace")
                 failures = stderr.read_text(encoding="utf-8", errors="replace")
@@ -113,19 +119,23 @@ def main():
                         raise RuntimeError("Detached owner regression did not run")
                     gameplay_pass = not args.gameplay_probe or "source-native-gameplay:PASS" in log
                     owner_pass = not args.verify_owner_reset or "source-soa:owner-reset:PASS" in log
-                    if gameplay_pass and owner_pass:
+                    actor_pass = not args.verify_actors or "source-soa:server-actors:PASS" in log
+                    if gameplay_pass and owner_pass and actor_pass:
+                        verified = True
                         break
-                    if "Source native gameplay regression:" in log or "Source native gameplay regression:" in failures:
+                    if "Source native gameplay regression:" in log or "Source native gameplay regression:" in failures or "Server actor regression:" in log or "Server actor regression:" in failures:
                         raise RuntimeError(f"Native gameplay regression; inspect {stdout} and {stderr}")
                 if server.poll() is not None:
                     raise RuntimeError(f"Native diagnostic server exited {server.returncode}")
                 time.sleep(0.1)
-            if not ready:
+            if not verified:
                 raise RuntimeError(f"Diagnostic readiness timeout; inspect {stdout}")
             write(server, "exit" if args.save else "exit-nosave", args.console_encoding)
             server.wait(timeout=60)
             if server.returncode != 0:
                 raise RuntimeError(f"Diagnostic exit code {server.returncode}")
+            if args.verify_actors and "source-soa:actor-world-retired:PASS" not in stdout.read_text(encoding="utf-8", errors="replace"):
+                raise RuntimeError(f"World shutdown did not retire native actors; inspect {stdout} and {stderr}")
         finally:
             stop(server)
     if args.concrete:

@@ -55,6 +55,8 @@ public static class StartupHook
         };
         if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_OWNER_RESET") == "1")
             Hooks.Main.DedicatedWorldReady += VerifyOwnerResetAndCollect;
+        if (Environment.GetEnvironmentVariable("SOURCE_SOA_VERIFY_ACTORS") == "1")
+            Hooks.Main.DedicatedWorldReady += ServerActorProbe.Start;
     }
 
     private static void VerifyJitWarmup()

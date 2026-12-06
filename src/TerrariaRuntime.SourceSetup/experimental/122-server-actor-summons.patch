@@ -1,0 +1,204 @@
+--- a/original/TerrariaRuntime/ServerPlayerActors.cs
++++ b/candidate/TerrariaRuntime/ServerPlayerActors.cs
+@@ -23,6 +23,11 @@
+     private Item weaponItem;
+     private int weaponType, spawningProjectile;
+     private Func<int, int, int, bool> authorizeShot;
++    private Projectile summon;
++    private Terraria.DataStructures.ProjectileKey summonKey;
++    private Item summonItem;
++    private int summonSlot = -1, summonItemType, summonBuff;
++    private Func<int, int, int, bool> authorizeSummon;
+     private uint publishedAt, movementSentAt;
+     private bool publishingMovement;
+     private readonly byte[] lastMovement = new byte[64];
+@@ -40,7 +45,7 @@
+     // Deliberately narrow native compatibility list. Complex weapons need a
+     // qualified explicit aim/item-use boundary before being admitted.
+     public static bool SupportsWeapon(Item item) => item != null && !item.IsAir &&
+-        (SupportsMelee(item) || SupportsRanged(item) || SupportsMagic(item));
++        (SupportsMelee(item) || SupportsRanged(item) || SupportsMagic(item) || SupportsSummon(item));
+     internal static bool SupportsMelee(Item item) => item.type is ItemID.WoodenSword or ItemID.CopperBroadsword or
+         ItemID.TinBroadsword or ItemID.IronBroadsword or ItemID.LeadBroadsword or ItemID.SilverBroadsword or
+         ItemID.TungstenBroadsword or ItemID.GoldBroadsword or ItemID.PlatinumBroadsword or
+@@ -57,9 +62,12 @@
+     internal static bool SupportsMagic(Item item) => item.type is ItemID.AmethystStaff or ItemID.TopazStaff or
+         ItemID.SapphireStaff or ItemID.EmeraldStaff or ItemID.RubyStaff or ItemID.DiamondStaff or ItemID.AmberStaff;
+ 
++    internal static bool SupportsSummon(Item item) => item.type is ItemID.SlimeStaff or ItemID.BabyBirdStaff or ItemID.FlinxStaff;
+     private static bool SupportsShot(Item item, int ammo, int projectile)
+     {
+         if (SupportsMelee(item)) return ammo == 0 && projectile == 0;
++        if (SupportsSummon(item)) return ammo == 0 && projectile == item.shoot && projectile is
++            ProjectileID.BabySlime or ProjectileID.BabyBird or ProjectileID.FlinxMinion;
+         if (SupportsMagic(item)) return ammo == 0 && projectile == item.shoot && projectile is
+             ProjectileID.AmethystBolt or ProjectileID.TopazBolt or ProjectileID.SapphireBolt or ProjectileID.EmeraldBolt or
+             ProjectileID.RubyBolt or ProjectileID.DiamondBolt or ProjectileID.AmberBolt;
+@@ -69,7 +77,12 @@
+             (ItemID.JestersArrow, ProjectileID.JestersArrow);
+         return SupportsRanged(item) && ((ammo, projectile) is
+             (ItemID.MusketBall, ProjectileID.Bullet) or (ItemID.SilverBullet, ProjectileID.SilverBullet) or
+-            (ItemID.TungstenBullet, ProjectileID.Bullet));
++            (ItemID.TungstenBullet, ProjectileID.Bullet) or
++            (ItemID.MeteorShot, ProjectileID.MeteorShot) or
++            (ItemID.CursedBullet, ProjectileID.CursedBullet) or
++            (ItemID.IchorBullet, ProjectileID.IchorBullet) or
++            (ItemID.VenomBullet, ProjectileID.VenomBullet) or
++            (ItemID.ChlorophyteBullet, ProjectileID.ChlorophyteBullet));
+     }
+ 
+     /// <summary>Native, non-consuming selection; no assumption about the selected ammunition slot.</summary>
+@@ -80,7 +93,7 @@
+         if (!ServerPlayerActors.IsWorldThread || !IsCurrent || !SupportsWeapon(item)) return false;
+         if (SupportsMelee(item)) return true;
+         projectile = item.shoot;
+-        if (SupportsMagic(item)) return SupportsShot(item, ammo, projectile);
++        if (SupportsMagic(item) || SupportsSummon(item)) return SupportsShot(item, ammo, projectile);
+         float speed = item.shootSpeed, knockback = item.knockBack;
+         int damage = Player.GetWeaponDamage(item);
+         bool canShoot = false;
+@@ -112,6 +125,69 @@
+         finally { spawningProjectile = 0; }
+     }
+ 
++    private bool OwnsSummon => summon is { active: true } &&
++        ReferenceEquals(summon.TerrariaRuntimeActorOwner, this) && summon.key.Equals(summonKey);
++
++    public bool HasActiveSummon(Item item) => OwnsSummon && ReferenceEquals(item, summonItem);
++
++    public void DismissSummon()
++    {
++        if (!ServerPlayerActors.IsWorldThread || !IsCurrent || summon == null) return;
++        if (OwnsSummon) summon.Despawn();
++        if (summonBuff > 0)
++        {
++            Player.ClearBuff(summonBuff);
++            NetMessage.TrySendData(MessageID.PlayerBuffs, -1, Slot, null, Slot);
++        }
++        summon = null;
++        summonItem = null;
++        summonSlot = -1;
++        summonBuff = 0;
++        authorizeSummon = null;
++    }
++
++    private bool CanKeepSummon()
++    {
++        if (!OwnsSummon || Player.dead || Duel != null || HumanDuel != null ||
++            summonSlot < 0 || Player.maxMinions < 1 ||
++            !ReferenceEquals(Player.inventory[summonSlot], summonItem) || summonItem.type != summonItemType ||
++            !SupportsShot(summonItem, 0, summon.type)) return false;
++        try { return authorizeSummon == null || authorizeSummon(summonItemType, 0, summon.type); }
++        catch { return false; }
++    }
++
++    internal bool AuthorizesSummonDamage(Projectile projectile) =>
++        ReferenceEquals(summon, projectile) && CanKeepSummon();
++
++    // A deliberately bounded contact-minion subset. Keep native AI/buffs/damage;
++    // a single exact owner-generation reference replaces a per-tick projectile scan.
++    internal void SpawnSummon(Item item, Vector2 target, float knockback)
++    {
++        if (!SupportsSummon(item) || Player.maxMinions < 1 || Duel != null || HumanDuel != null ||
++            HasActiveSummon(item) || !AuthorizesShot(item, 0, item.shoot)) return;
++        DismissSummon();
++        spawningProjectile = item.shoot;
++        try
++        {
++            int slot = Projectile.NewProjectile(Player.GetProjectileSource_Item(item), target, Vector2.Zero,
++                item.shoot, item.damage, knockback, Slot);
++            if ((uint)slot >= Main.projectile.Length) return;
++            var projectile = Main.projectile[slot];
++            if (!projectile.active || !ReferenceEquals(projectile.TerrariaRuntimeActorOwner, this)) return;
++            projectile.originalDamage = item.damage;
++            summon = projectile;
++            summonKey = projectile.key;
++            summonItem = item;
++            summonSlot = weaponSlot;
++            summonItemType = item.type;
++            summonBuff = item.buffType;
++            authorizeSummon = authorizeShot;
++            Player.AddBuff(summonBuff, 18000);
++            NetMessage.TrySendData(MessageID.PlayerBuffs, -1, Slot, null, Slot);
++        }
++        finally { spawningProjectile = 0; }
++    }
++
+     public ServerPlayerActor DuelOpponent => Duel?.Opponent(this);
+     public Player HumanDuelOpponent => HumanDuel is { IsCurrent: true } duel ? duel.Human : null;
+     internal Player ExactDuelTarget => DuelOpponent?.Player ?? HumanDuelOpponent;
+@@ -124,6 +200,8 @@
+             sessionCurrent == null || allowWeapon == null ||
+             !ServerPlayerActors.CanStartHumanDuel(this, human, sessionCurrent)) return false;
+         StopDuel();
++        StopWeaponUse();
++        DismissSummon();
+         HumanDuel = new ServerPlayerHumanDuel(this, human, sessionCurrent, allowWeapon);
+         ServerPlayerActors.RegisterHumanDuel(HumanDuel);
+         Player.hostile = true;
+@@ -136,6 +214,10 @@
+             ReferenceEquals(this, opponent) || Player.dead || opponent.Player.dead) return false;
+         StopDuel();
+         opponent.StopDuel();
++        StopWeaponUse();
++        opponent.StopWeaponUse();
++        DismissSummon();
++        opponent.DismissSummon();
+         Duel = opponent.Duel = new ServerPlayerDuel(this, opponent);
+         return true;
+     }
+@@ -165,7 +247,8 @@
+     public bool SetWeaponUse(int slot, Vector2 target, Func<int, int, int, bool> authorize = null)
+     {
+         if (!ServerPlayerActors.IsWorldThread || !IsCurrent || (uint)slot >= 10 ||
+-            !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !SupportsWeapon(Player.inventory[slot])) return false;
++            !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !SupportsWeapon(Player.inventory[slot]) ||
++            (HumanDuel != null || Duel != null) && SupportsSummon(Player.inventory[slot])) return false;
+         weaponSlot = slot;
+         weaponItem = Player.inventory[slot];
+         weaponType = weaponItem.type;
+@@ -201,13 +284,15 @@
+         Player.controlRight = right;
+         Player.controlJump = jump;
+         Player.controlUseItem = Player.controlUseTile = false;
++        if (summon != null && !CanKeepSummon()) DismissSummon();
+         if (HumanDuel != null && HumanDuelOpponent == null) StopDuel();
+         if (weaponSlot < 0 || Player.dead || !ReferenceEquals(Player.inventory[weaponSlot], weaponItem) || weaponItem.type != weaponType || !SupportsWeapon(weaponItem)) return;
+         if (Player.itemAnimation == 0 && Player.itemTime == 0)
+         {
+             Player.selectedItemState.Select(weaponSlot);
+             if (!TryGetWeaponShot(weaponItem, out int ammo, out int projectile) || !AuthorizesShot(weaponItem, ammo, projectile)) return;
+-            if (SupportsMagic(weaponItem) && Player.statMana < (int)(weaponItem.mana * Player.manaCost)) return;
++            if (SupportsSummon(weaponItem) && (HasActiveSummon(weaponItem) || Player.maxMinions < 1)) return;
++            if ((SupportsMagic(weaponItem) || SupportsSummon(weaponItem)) && Player.statMana < (int)(weaponItem.mana * Player.manaCost)) return;
+             Player.controlUseItem = Player.releaseUseItem;
+         }
+         if (!left && !right && Math.Abs(aim.X - Player.Center.X) > 1)
+--- a/original/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -43837,6 +43837,15 @@
+ 		}
+ 		if (!ItemTimeIsZero || !actor.TryGetWeaponShot(item, out int expectedAmmo, out int expectedProjectile) ||
+ 			!actor.AuthorizesShot(item, expectedAmmo, expectedProjectile)) return;
++		if (TerrariaRuntime.ServerPlayerActor.SupportsSummon(item))
++		{
++			if (actor.HasActiveSummon(item)) return;
++			LimitPointToPlayerReachableArea(ref target);
++			ApplyItemTime(item);
++			actor.SpawnSummon(item, target, GetWeaponKnockback(item, item.knockBack));
++			if (item.mana > 0) NetMessage.TrySendData(42, -1, whoAmI, null, whoAmI);
++			return;
++		}
+ 		Vector2 delta = target - MountedCenter;
+ 		if (delta.LengthSquared() < 1f) return;
+ 		int type = item.shoot, damage = weaponDamage, ammo = 0;
+--- a/original/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -12484,6 +12484,7 @@
+ 			}
+ 			else if (TerrariaRuntime.ServerPlayerActors.OwnsProjectile(this))
+ 			{
++				if (minion && !TerrariaRuntimeActorOwner.AuthorizesSummonDamage(this)) return;
+ 				if (TerrariaRuntimeActorDuel == null && TerrariaRuntimeActorHumanDuel == null)
+                     Damage_PVE(projRectangle, Damage_GetProjectileSpecificDamageMultiplier());
+                 else

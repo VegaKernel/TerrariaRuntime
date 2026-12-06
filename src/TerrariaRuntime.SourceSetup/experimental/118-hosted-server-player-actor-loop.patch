@@ -1,0 +1,54 @@
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -6003,12 +6003,13 @@
+ 		double num7 = 0.0;
+ 		double nextPacedTick = 0;
+ 		Netplay.StartServer();
++		TerrariaRuntime.ServerPlayerActors.BeginWorld();
+ 		gameMenu = false;
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldReady();
+ 		while (!Netplay.Disconnect && !TerrariaRuntime.EmbeddedWorldHost.StopRequested)
+ 		{
+ 			bool paced = TerrariaRuntime.DedicatedTickPacing.Enabled &&
+-				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients || TerrariaRuntime.EmbeddedWorldHost.ForceSimulation);
++				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients || TerrariaRuntime.EmbeddedWorldHost.ForceSimulation || TerrariaRuntime.ServerPlayerActors.HasActors);
+ 			if (paced && (Netplay.Disconnect || TerrariaRuntime.EmbeddedWorldHost.StopRequested)) break;
+ 			double totalMilliseconds = paced ? 0 : stopwatch.Elapsed.TotalMilliseconds;
+ 			if (paced || totalMilliseconds + num7 >= num6)
+@@ -6021,7 +6022,7 @@
+ 					oldStatusText = statusText;
+ 					Console.WriteLine(statusText);
+ 				}
+-				if (Netplay.HasFullyConnectedClients || TerrariaRuntime.EmbeddedWorldHost.ForceSimulation)
++				if (Netplay.HasFullyConnectedClients || TerrariaRuntime.EmbeddedWorldHost.ForceSimulation || TerrariaRuntime.ServerPlayerActors.HasActors)
+ 				{
+ 					DetailedFPS.StartNextFrame();
+ 					Update(new GameTime());
+@@ -6051,7 +6052,7 @@
+ 					if (num9 > 1)
+ 					{
+ 						Thread.Sleep(num9 - 1);
+-						if (!Netplay.HasFullyConnectedClients && !TerrariaRuntime.EmbeddedWorldHost.ForceSimulation)
++						if (!Netplay.HasFullyConnectedClients && !TerrariaRuntime.EmbeddedWorldHost.ForceSimulation && !TerrariaRuntime.ServerPlayerActors.HasActors)
+ 						{
+ 							num7 = 0.0;
+ 							Thread.Sleep(10);
+@@ -6064,6 +6065,7 @@
+ 		if (TerrariaRuntime.EmbeddedWorldHost.Active) Netplay.Disconnect = true;
+ 		TerrariaRuntime.DedicatedTickPacing.EndWait();
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldStopping();
++		TerrariaRuntime.ServerPlayerActors.EndWorld();
+ 		if (Netplay.SaveOnServerExit)
+ 		{
+ 			Console.WriteLine(Language.GetTextValue("Net.ServerSavingOnExit"));
+@@ -18150,7 +18152,10 @@
+ 			}
+ 			try
+ 			{
++				var actor = TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(i);
++				actor?.ApplyControls();
+ 				player[i].Update(i);
++				actor?.PublishMovement();
+ 				if (player[i].active && !player[i].ghost)
+ 				{
+ 					num++;

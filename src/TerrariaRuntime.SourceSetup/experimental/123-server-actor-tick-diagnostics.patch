@@ -1,0 +1,92 @@
+--- a/original/TerrariaRuntime/ServerPlayerActors.cs
++++ b/candidate/TerrariaRuntime/ServerPlayerActors.cs
+@@ -1,5 +1,7 @@
+ using System;
+ using System.Threading;
++using System.Diagnostics;
++using System.Diagnostics.Tracing;
+ using Microsoft.Xna.Framework;
+ using Terraria;
+ using Terraria.ID;
+@@ -278,6 +280,29 @@
+ 
+     public bool Remove() => ServerPlayerActors.Remove(this);
+ 
++    internal void UpdateNative(Player player)
++    {
++        var events = ServerActorUpdateEvents.Log;
++        if (!events.IsEnabled())
++        {
++            ApplyControls();
++            player.Update(Slot);
++            PublishMovement();
++            return;
++        }
++        long start = Stopwatch.GetTimestamp();
++        ApplyControls();
++        long afterControls = Stopwatch.GetTimestamp();
++        ServerActorUpdateEvents.Measuring = true;
++        ServerActorUpdateEvents.ProjectileTicks = 0;
++        try { player.Update(Slot); }
++        finally { ServerActorUpdateEvents.Measuring = false; }
++        long afterUpdate = Stopwatch.GetTimestamp();
++        PublishMovement();
++        events.Updated(afterControls - start, afterUpdate - afterControls,
++            ServerActorUpdateEvents.ProjectileTicks, Stopwatch.GetTimestamp() - afterUpdate);
++    }
++
+     internal void ApplyControls()
+     {
+         Player.controlLeft = left;
+@@ -326,6 +351,18 @@
+         movementSentAt = now;
+         return true;
+     }
++}
++
++[EventSource(Name = "TerrariaRuntime-ServerActors")]
++internal sealed class ServerActorUpdateEvents : EventSource
++{
++    internal static readonly ServerActorUpdateEvents Log = new();
++    [ThreadStatic] internal static bool Measuring;
++    [ThreadStatic] internal static long ProjectileTicks;
++
++    [Event(1, Level = EventLevel.Verbose)]
++    public void Updated(long controlsTicks, long playerTicks, long projectileTicks, long replicationTicks) =>
++        WriteEvent(1, controlsTicks, playerTicks, projectileTicks, replicationTicks);
+ }
+ 
+ internal sealed class ServerPlayerDuel(ServerPlayerActor first, ServerPlayerActor second)
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -18145,9 +18145,8 @@
+ 			try
+ 			{
+ 				var actor = TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(i);
+-				actor?.ApplyControls();
+-				player[i].Update(i);
+-				actor?.PublishMovement();
++				if (actor == null) player[i].Update(i);
++				else actor.UpdateNative(player[i]);
+ 				if (player[i].active && !player[i].ghost)
+ 				{
+ 					num++;
+--- a/original/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -12275,6 +12275,7 @@
+ 
+ 	private void UpdateProjectileCaches(int i)
+ 	{
++		long profileStarted = TerrariaRuntime.ServerActorUpdateEvents.Measuring ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+ 		for (int j = 0; j < 1000; j++)
+ 		{
+ 			if (!Main.projectile[j].active || Main.projectile[j].owner != i)
+@@ -12304,6 +12305,8 @@
+ 			}
+ 			}
+ 		}
++		if (profileStarted != 0)
++			TerrariaRuntime.ServerActorUpdateEvents.ProjectileTicks += System.Diagnostics.Stopwatch.GetTimestamp() - profileStarted;
+ 	}
+ 
+ 	private void ResetProjectileCaches()

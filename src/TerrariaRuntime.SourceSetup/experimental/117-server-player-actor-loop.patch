@@ -1,0 +1,54 @@
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -5996,12 +5996,13 @@
+ 		double num7 = 0.0;
+ 		double nextPacedTick = 0;
+ 		Netplay.StartServer();
++		TerrariaRuntime.ServerPlayerActors.BeginWorld();
+ 		gameMenu = false;
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldReady();
+ 		while (!Netplay.Disconnect)
+ 		{
+ 			bool paced = TerrariaRuntime.DedicatedTickPacing.Enabled &&
+-				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients);
++				TerrariaRuntime.DedicatedTickPacing.TryWait(ref nextPacedTick, ref num7, Netplay.HasFullyConnectedClients || TerrariaRuntime.ServerPlayerActors.HasActors);
+ 			if (paced && Netplay.Disconnect) break;
+ 			double totalMilliseconds = paced ? 0 : stopwatch.Elapsed.TotalMilliseconds;
+ 			if (paced || totalMilliseconds + num7 >= num6)
+@@ -6014,7 +6015,7 @@
+ 					oldStatusText = statusText;
+ 					Console.WriteLine(statusText);
+ 				}
+-				if (Netplay.HasFullyConnectedClients)
++				if (Netplay.HasFullyConnectedClients || TerrariaRuntime.ServerPlayerActors.HasActors)
+ 				{
+ 					DetailedFPS.StartNextFrame();
+ 					Update(new GameTime());
+@@ -6044,7 +6045,7 @@
+ 					if (num9 > 1)
+ 					{
+ 						Thread.Sleep(num9 - 1);
+-						if (!Netplay.HasFullyConnectedClients)
++						if (!Netplay.HasFullyConnectedClients && !TerrariaRuntime.ServerPlayerActors.HasActors)
+ 						{
+ 							num7 = 0.0;
+ 							Thread.Sleep(10);
+@@ -6056,6 +6057,7 @@
+ 		}
+ 		TerrariaRuntime.DedicatedTickPacing.EndWait();
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldStopping();
++		TerrariaRuntime.ServerPlayerActors.EndWorld();
+ 		if (Netplay.SaveOnServerExit)
+ 		{
+ 			Console.WriteLine(Language.GetTextValue("Net.ServerSavingOnExit"));
+@@ -18142,7 +18144,10 @@
+ 			}
+ 			try
+ 			{
++				var actor = TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(i);
++				actor?.ApplyControls();
+ 				player[i].Update(i);
++				actor?.PublishMovement();
+ 				if (player[i].active && !player[i].ghost)
+ 				{
+ 					num++;

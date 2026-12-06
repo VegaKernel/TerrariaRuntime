@@ -49,4 +49,6 @@ python $diag @diagArgs --world $world --gameplay-probe $gameProbe --output (Join
 if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime gameplay failed.' }
 python $diag @diagArgs --world $world --verify-owner-reset --output (Join-Path $root 'owner-reset')
 if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime owner retirement failed.' }
+python $diag @diagArgs --world $world --verify-actors --output (Join-Path $root 'server-actors')
+if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime server actor regression failed.' }
 Write-Host "Verified source runtime package: $package"

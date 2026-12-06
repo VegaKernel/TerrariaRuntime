@@ -350,3 +350,81 @@ The source-first hook path is designed to make such boundaries easier to
 review and port at a future game update. See Vega docs/level1-player-visibility.md for the implemented player hide/reveal delivery boundary. This is a boundary audit and a
 staged implementation plan, not a claim that Level-1 sandbox isolation is
 complete.
+
+## Server-owned player actors (patches 116–119)
+
+The source SoA profile reserves actor slots independently of RemoteClient
+state, using the same short slot-claim gate as native connection acceptance.
+The game thread alone creates, controls and removes actors; the dedicated
+loop continues normal world simulation when actors exist without real clients.
+Player synchronization includes native actors, while targeted socket sends to
+actor slots are skipped. `SourcePackageSmoke.ps1` includes an isolated actor
+probe for native movement, slot exclusion and retirement.
+
+Patch 119 adds the bounded dedicated actor item-use boundary. It uses native
+item timings, hitboxes, NPC damage resolution and ammo consumption for
+qualified basic broadswords, bows with wooden arrows, and simple guns with
+musket balls. The native projectile association is generation-bound to its
+actor and removed before slot reuse. Actor GodMode is also owned and retired
+by this boundary, not by a UI or plugin. The diagnostic probe verifies
+movement, jumps, NPC melee/projectile damage, ammo and potion consumption,
+native god mode and its retirement. It uses an isolated copied world.
+
+The actor boundary also supports reciprocal server actor duels with native
+melee/projectile damage. Duel projectiles retain the exact generation of
+the pair; neither bot is made a network PvP participant. The probe verifies
+actual damage, neutral actors, stale duel projectiles and slot reuse.
+
+This is not a general client item-use or network PvP implementation. Full pathfinding,
+other weapon classes, flight, and graphical client replication still need
+separate qualification.
+
+
+Qualified actor weapons also include the seven simple gem staves and
+ordinary fire/frostburn/unholy/jester arrows and silver/tungsten bullets.
+The actor resolves native ammo and validates the exact weapon/ammo/projectile
+through its game-thread authorization callback immediately before use.
+The projectile creation boundary accepts only the actor's current authorized
+item-use operation. Gem staves use native mana payment. The native
+probe verifies actual damage, mana and ammunition consumption, and denied
+selected ammunition without consumption.
+
+
+Patch 119 additionally supports experimental native server melee sparring
+with an exact remote player reference and host-provided current-session
+and weapon authorization callbacks. It never consumes a client-reported
+damage claim as an actor attack. The native probe checks both directions,
+neutral bystanders and revocation using a remote-player fixture, not a
+network client. Human projectile PvP and ordinary-client prediction
+reconciliation are not qualified.
+
+
+Patch 119 also qualifies Phoenix Blaster, Shotgun, Boomstick and Tactical
+Shotgun with supported bullet ammunition. Scatter fire uses one native
+ammo selection/consumption and item-time update per trigger, followed
+by native spread and individually authorized projectile creation.
+The actor weapon variant probe checks pellet count, single ammo cost
+and actual damage. The dedicated-world shutdown probe leaves a native
+actor alive and requires its retirement on normal world exit.
+
+
+Patch 120 suppresses only byte-identical stationary periodic actor
+control broadcasts, with a 15-tick heartbeat. Changed state and active
+movement retain the original three-tick cadence. Targeted profile
+synchronization is not coalesced. Patch 121 binds bot sparring projectiles
+to the exact current human-duel generation; retired projectiles cannot
+fall back to PvE. Patch 122 adds the three qualified contact minions and
+five additional ammunition types; minion damage requires the exact
+generation and current authorization, and starting a duel dismisses it.
+The integrated source package probe verifies all three through native
+simulation, not stock-client qualification.
+
+
+Patch 123 exposes opt-in aggregate actor update timings through the
+TerrariaRuntime-ServerActors EventSource. The unobserved path keeps
+native update, controls, and replication at their original cadence
+without timestamps. Patch 124 retains the native projectile-cache
+scan, simplifies the reset operations, and opens one borrowed packet
+scope per PlayerControls broadcast; each recipient still passes
+through native send hooks, with independent copies for mutable
+hooks. The benchmark's ProfileBots mode is diagnostic only.

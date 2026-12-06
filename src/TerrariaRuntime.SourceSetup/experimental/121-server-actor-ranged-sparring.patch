@@ -1,0 +1,130 @@
+--- a/original/TerrariaRuntime/ServerPlayerActors.cs
++++ b/candidate/TerrariaRuntime/ServerPlayerActors.cs
+@@ -116,7 +116,7 @@
+     public Player HumanDuelOpponent => HumanDuel is { IsCurrent: true } duel ? duel.Human : null;
+     internal Player ExactDuelTarget => DuelOpponent?.Player ?? HumanDuelOpponent;
+ 
+-    /// <summary>Explicit melee-only sparring against a current, opted-in native network player.
++    /// <summary>Explicit sparring against a current, opted-in native network player.
+     /// The host supplies session and content authorization; no client damage packet is accepted here.</summary>
+     public bool StartHumanDuel(Player human, Func<bool> sessionCurrent, Func<int, bool> allowWeapon)
+     {
+@@ -165,8 +165,7 @@
+     public bool SetWeaponUse(int slot, Vector2 target, Func<int, int, int, bool> authorize = null)
+     {
+         if (!ServerPlayerActors.IsWorldThread || !IsCurrent || (uint)slot >= 10 ||
+-            !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !SupportsWeapon(Player.inventory[slot]) ||
+-            HumanDuel != null && !SupportsMelee(Player.inventory[slot])) return false;
++            !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !SupportsWeapon(Player.inventory[slot])) return false;
+         weaponSlot = slot;
+         weaponItem = Player.inventory[slot];
+         weaponType = weaponItem.type;
+@@ -357,6 +356,17 @@
+         IsActorSlot(player.whoAmI) && ServerPlayerActor.SupportsWeapon(item) ||
+         humanDuelCount != 0 && ServerPlayerActor.SupportsMelee(item) && GetHumanDuel(player) != null;
+ 
++    /// <summary>The exact native player targeted by this server-created, current sparring projectile.</summary>
++    public static bool TryGetHumanDuelProjectileTarget(Projectile projectile, out Player player)
++    {
++        player = null;
++        if (!TryGetProjectileActor(projectile, out var actor) ||
++            projectile.TerrariaRuntimeActorHumanDuel is not { IsCurrent: true } duel ||
++            !ReferenceEquals(duel.Actor, actor)) return false;
++        player = duel.Human;
++        return true;
++    }
++
+     internal static bool OwnsProjectile(Projectile projectile) => projectile.TerrariaRuntimeActorOwner is { } owner && owner.IsCurrent;
+ 
+     internal static void BeginWorld() => Volatile.Write(ref worldThread, Environment.CurrentManagedThreadId);
+--- a/original/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -10914,6 +10914,7 @@
+ 		projectile.Despawn();
+ 		projectile.TerrariaRuntimeActorOwner = null;
+         projectile.TerrariaRuntimeActorDuel = null;
++        projectile.TerrariaRuntimeActorHumanDuel = null;
+ 		if (Main.NoPooling)
+ 		{
+ 			projectile = (Main.projectile[num] = new Projectile());
+@@ -10964,6 +10965,7 @@
+ 			keyToIndex[Owner, slot] = slot;
+ 			projectile.TerrariaRuntimeActorOwner = actor;
+             projectile.TerrariaRuntimeActorDuel = actor.Duel;
++            projectile.TerrariaRuntimeActorHumanDuel = actor.HumanDuel;
+ 		}
+ 		projectile.velocity.X = SpeedX;
+ 		projectile.velocity.Y = SpeedY;
+@@ -12454,6 +12456,7 @@
+ 
+ 	internal TerrariaRuntime.ServerPlayerActor TerrariaRuntimeActorOwner;
+     internal TerrariaRuntime.ServerPlayerDuel TerrariaRuntimeActorDuel;
++    internal TerrariaRuntime.ServerPlayerHumanDuel TerrariaRuntimeActorHumanDuel;
+ 
+ 	public void Damage()
+ 	{
+@@ -12481,8 +12484,9 @@
+ 			}
+ 			else if (TerrariaRuntime.ServerPlayerActors.OwnsProjectile(this))
+ 			{
+-				if (TerrariaRuntimeActorDuel == null) Damage_PVE(projRectangle, Damage_GetProjectileSpecificDamageMultiplier());
+-                else if (TerrariaRuntimeActorDuel.Opponent(TerrariaRuntimeActorOwner) != null)
++				if (TerrariaRuntimeActorDuel == null && TerrariaRuntimeActorHumanDuel == null)
++                    Damage_PVE(projRectangle, Damage_GetProjectileSpecificDamageMultiplier());
++                else
+                     Damage_PVP(projRectangle, Damage_GetProjectileSpecificDamageMultiplier());
+ 			}
+ 			if (Main.netMode != 2)
+@@ -14606,19 +14610,23 @@
+ 	internal void terraria_runtime_on_Damage_PVP(global::Microsoft.Xna.Framework.Rectangle projRectangle, float projectileSpecificDamageMultiplier)
+ 	{
+ 		var duelActor = TerrariaRuntimeActorOwner;
+-        var duelOpponent = TerrariaRuntimeActorDuel?.Opponent(duelActor);
++        Player duelOpponent = TerrariaRuntimeActorDuel?.Opponent(duelActor)?.Player;
++        if (duelActor != null && TerrariaRuntimeActorHumanDuel != null)
++            duelOpponent = TerrariaRuntime.ServerPlayerActors.TryGetHumanDuelProjectileTarget(this, out var human) ? human : null;
+         if (damage <= 0 || (duelActor != null ? duelOpponent == null : !Main.player[Main.myPlayer].hostile))
+ 		{
+ 			return;
+ 		}
+-		for (int i = 0; i < 255; i++)
+-		{
+-			if (i == owner || (duelActor != null ? i != duelOpponent.Slot : TerrariaRuntime.ServerPlayerActors.IsActorSlot(i)))
++        int first = duelOpponent?.whoAmI ?? 0;
++        int end = duelOpponent == null ? 255 : first + 1;
++		for (int i = first; i < end; i++)
++		{
++			if (i == owner || (duelActor == null && TerrariaRuntime.ServerPlayerActors.IsActorSlot(i)))
+ 			{
+ 				continue;
+ 			}
+ 			Player player = Main.player[i];
+-			if (!player.active || player.dead || player.immune || playerImmune[i] > 0 || (duelActor == null && (!player.hostile || (Main.player[Main.myPlayer].team != 0 && Main.player[Main.myPlayer].team == player.team))))
++			if (!player.active || player.dead || player.immune || playerImmune[i] > 0 || (duelActor != null ? !ReferenceEquals(player, duelOpponent) : !player.hostile || (Main.player[Main.myPlayer].team != 0 && Main.player[Main.myPlayer].team == player.team)))
+ 			{
+ 				continue;
+ 			}
+@@ -14725,6 +14733,7 @@
+ 			if (Main.netMode != 0)
+ 			{
+ 				NetMessage.SendPlayerHurt(i, playerDeathReason, num, direction, flag2, pvp: true, -1, dodgeable);
++                if (duelActor != null) NetMessage.TrySendData(16, -1, -1, null, i);
+ 			}
+ 			playerImmune[i] = 40;
+ 			if (penetrate > 0)
+@@ -71692,6 +71701,7 @@
+ 		}
+ 	    TerrariaRuntimeActorOwner = null;
+         TerrariaRuntimeActorDuel = null;
++        TerrariaRuntimeActorHumanDuel = null;
+     }
+ 
+ 	private void OnKillOrDespawn()
+@@ -71725,6 +71735,7 @@
+ 			}
+             TerrariaRuntimeActorOwner = null;
+             TerrariaRuntimeActorDuel = null;
++            TerrariaRuntimeActorHumanDuel = null;
+ 		}
+ 	}
+ 
