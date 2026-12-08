@@ -22,7 +22,7 @@ void HookNpcStrikeCompleted(AssemblyPatcher modder)
         !ReferenceEquals(result.Operand, completedReturn.Previous.Operand) ||
         strike.Body.ExceptionHandlers.Single(handler => handler.HandlerType == ExceptionHandlerType.Finally).HandlerEnd != completedReturn.Previous ||
         strike.Body.Instructions.Count(instruction => instruction.OpCode == OpCodes.Ret) != 4)
-        throw new InvalidOperationException("Unexpected Terraria 1.4.6.1 StrikeNPC completion shape.");
+        throw new InvalidOperationException("Unexpected Terraria 1.4.6.2 StrikeNPC completion shape.");
 
     // The evaluation stack holds the returned native damage. The helper returns exactly
     // that integer. Early zero returns and exceptions never pass this post-finally boundary.

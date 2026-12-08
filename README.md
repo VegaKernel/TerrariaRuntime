@@ -1,6 +1,6 @@
 # TerrariaRuntime
 
-A server-only TerrariaRuntime distribution for Terraria 1.4.6.1 and .NET 11.
+A server-only TerrariaRuntime distribution for Terraria 1.4.6.2 and .NET 11.
 
 The 2.x prerelease channel builds the official dedicated server from local
 decompilation and context-checked source patches. Its native SoA `TileMap`
@@ -14,13 +14,13 @@ The fork intentionally supports one target: the PC dedicated server.
 
 - Target framework: `net11.0`
 - SDK: `11.0.100`, pinned by `global.json`
-- Terraria server: `1.4.6.1`
+- Terraria server: `1.4.6.2`
 - Package ID: `TerrariaRuntime`
-- Package version: `2.0.0-rc.2`
+- Package version: `2.0.0-rc.6`
 - Runtime hooks: direct source hooks, no runtime IL detours required
 
 Client patching, mobile and tModLoader targets remain out of scope. The
-2.0.0-rc.2 source build integrates the pinned ReLogic implementation and the necessary
+source build integrates the pinned ReLogic implementation and the necessary
 FNA mathematical types into `TerrariaServer.dll`, with dedicated-only
 compatibility declarations for unused desktop APIs. It no longer ships
 FNA.dll, ReLogic.dll or System.Windows.Forms.dll. The previously published
@@ -60,10 +60,8 @@ the built package. No long-lived NuGet API key is stored in the repository.
 
 See [the .NET 11 baseline](docs/NET11.md) for dependency and validation rules.
 See [the server integration boundaries](docs/SERVER-BOUNDARIES.md) for network overrides, world ownership and damage validation.
-See [the experimental source-first setup](docs/SOURCE-SETUP.md) for local
-server-only decompilation, source patch generation and compilation. This is
-not the production .NET 11 runtime build; the existing IL pipeline remains
-the deployment path.
+See [the source setup](docs/SOURCE-SETUP.md) for local server-only decompilation,
+source patch generation and compilation.
 The [source Vega integration profile](docs/SOURCE-VEGA-INTEGRATION.md)
 builds Vega directly against the local source-built runtime without the
 legacy IL detours.

@@ -37,15 +37,15 @@ internal sealed class ServerPatcher
 
     public async Task<string> DownloadServerAsync()
     {
-        const string serverUrl = "https://terraria.org/api/download/pc-dedicated-server/terraria-server-1461.zip";
-        const string expectedHash = "E6D7DB36E8ABABC465490743E03F46F3C76D2FCDB757239E60A2B139A92F03A1";
+        const string serverUrl = "https://terraria.org/api/download/pc-dedicated-server/terraria-server-1462.zip";
+        const string expectedHash = "F3DA969A654E96C44DBC2DFCE4C1409E903A0CDF2EAE68B6ED5DBA357A0E061C";
         var zipPath = await Common.DownloadZipAsync(serverUrl);
         var extracted = Common.ExtractZip(zipPath);
-        var server = Path.Combine(extracted, "1461", "Windows", "TerrariaServer.exe");
+        var server = Path.Combine(extracted, "1462", "Windows", "TerrariaServer.exe");
         using var input = File.OpenRead(server);
         var actualHash = Convert.ToHexString(SHA256.HashData(input));
         if (actualHash != expectedHash)
-            throw new InvalidDataException($"Unexpected Terraria 1.4.6.1 Windows server SHA-256: {actualHash}.");
+            throw new InvalidDataException($"Unexpected Terraria 1.4.6.2 Windows server SHA-256: {actualHash}.");
         return server;
     }
 

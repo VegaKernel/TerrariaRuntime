@@ -67,11 +67,11 @@ jobs:
       - name: Download pinned dedicated server
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'terraria-server-1461.zip'
-          Invoke-WebRequest 'https://terraria.org/api/download/pc-dedicated-server/terraria-server-1461.zip' -OutFile $archive
+          $archive = Join-Path $env:RUNNER_TEMP 'terraria-server-1462.zip'
+          Invoke-WebRequest 'https://terraria.org/api/download/pc-dedicated-server/terraria-server-1462.zip' -OutFile $archive
           Expand-Archive $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'terraria-source-input')
       - name: Decompile, apply source hooks, compile and verify net48 and net11
         shell: pwsh
         run: |
-          ./tests/SourceSetupSmoke.ps1 -OfficialServer (Join-Path $env:RUNNER_TEMP 'terraria-source-input/1461/Linux/TerrariaServer.exe') -Net11Candidate -LiveGeneration -SoaCandidate
+          ./tests/SourceSetupSmoke.ps1 -OfficialServer (Join-Path $env:RUNNER_TEMP 'terraria-source-input/1462/Linux/TerrariaServer.exe') -Net11Candidate -LiveGeneration -SoaCandidate
           # Never upload generated sources, references, raw candidate binaries or diffs.

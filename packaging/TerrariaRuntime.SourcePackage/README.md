@@ -1,6 +1,6 @@
 # TerrariaRuntime 2 source runtime
 
-Prerelease dedicated server integration for Terraria 1.4.6.1 on .NET 11.
+Prerelease dedicated server integration for Terraria 1.4.6.2 on .NET 11.
 The runtime uses native data-oriented TileMap storage, managed `ref` tile
 descriptors and direct C# hook boundaries. The public assembly identity is
 `TerrariaServer`; the TerrariaRuntime hook namespaces are part of that

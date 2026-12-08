@@ -8,7 +8,7 @@
 +				PlayerDeathReason playerDeathReason2 = TerrariaRuntime.ClientCombatText.Sanitize(PlayerDeathReason.FromReader(reader), Main.netMode == 2);
  				int damage = reader.ReadInt16();
  				int num39 = reader.ReadByte() - 1;
- 				BitsByte bitsByte3 = reader.ReadByte();
+ 				BitsByte bitsByte20 = reader.ReadByte();
 @@ -4000,7 +4000,7 @@
  			{
  				num28 = whoAmI;

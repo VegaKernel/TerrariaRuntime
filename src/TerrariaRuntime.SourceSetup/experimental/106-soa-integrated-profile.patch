@@ -2152,30 +2152,30 @@
 @@ -1192,7 +1192,7 @@
  				break;
  			}
--			if (Main.tile[num12, num13] == null)
+-			if (Main.tile[num191, num192] == null)
 -			{
--				Main.tile[num12, num13] = new Tile();
-+			if (!(Main.tile[num12, num13]).IsValid)
+-				Main.tile[num191, num192] = new Tile();
++			if (!(Main.tile[num191, num192]).IsValid)
 +			{
-+				Main.tile.InitializeAbsent(num12, num13);
++				Main.tile.InitializeAbsent(num191, num192);
  			}
  			if (Main.netMode == 2)
 @@ -1419,12 +1419,12 @@
- 			BitsByte bitsByte5 = (byte)0;
- 			BitsByte bitsByte6 = (byte)0;
+ 			BitsByte bitsByte22 = (byte)0;
+ 			BitsByte bitsByte23 = (byte)0;
 -			Tile tile4 = null;
 +			Tile tile4 = default(global::Terraria.Tile);
- 			for (int k = num41; k < num41 + num43; k++)
+ 			for (int num85 = num81; num85 < num81 + num83; num85++)
  			{
- 				for (int l = num42; l < num42 + num44; l++)
+ 				for (int num86 = num82; num86 < num82 + num84; num86++)
  				{
--					if (Main.tile[k, l] == null)
-+					if (!(Main.tile[k, l]).IsValid)
+-					if (Main.tile[num85, num86] == null)
++					if (!(Main.tile[num85, num86]).IsValid)
  					{
--						Main.tile[k, l] = new Tile();
-+						Main.tile.InitializeAbsent(k, l);
+-						Main.tile[num85, num86] = new Tile();
++						Main.tile.InitializeAbsent(num85, num86);
  					}
- 					tile4 = Main.tile[k, l];
+ 					tile4 = Main.tile[num85, num86];
 @@ -2507,9 +2507,9 @@
  				}
  			}

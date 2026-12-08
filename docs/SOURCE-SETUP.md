@@ -1,5 +1,8 @@
 # Experimental server-only source setup (2026-12-02)
 
+The current source setup targets Terraria 1.4.6.2. The qualification results
+below identify the server version used for each run.
+
 The 2.0.0-rc.1 source SoA package has since been published. The latest local
 SoA profile also removes external FNA/ReLogic/Windows Forms dependencies and
 adds explicit world collision boundaries; see
@@ -56,10 +59,10 @@ itself runs on .NET 11.
 
 ## Reproduce locally
 
-Obtain the official [Terraria 1.4.6.1 dedicated-server archive](https://terraria.org/api/download/pc-dedicated-server/terraria-server-1461.zip).
+Obtain the official [Terraria 1.4.6.2 dedicated-server archive](https://terraria.org/api/download/pc-dedicated-server/terraria-server-1462.zip).
 Extract it locally and retain the Linux server directory including its managed
 reference assemblies. The CLI verifies the exact Linux server SHA-256
-(`DFBE424CC369DF146534536EA1C1CC6D1F37573AC37A5F4BA74948C0D6CBB211`)
+(`669088427736C62FA8162B010584E3D09A00C8A0D1DDBC70B7EFF2094FC2AF97`)
 and the external reference assembly hashes. It does not need the game client,
 Steam, credentials, an XNA installation, or an installed Mono runtime merely to
 build the source. Uses .NET SDK 11.0.100, ILSpy 9.1.0.7988, and Git for patching.
@@ -70,8 +73,8 @@ example; Linux uses the same CLI commands and paths):
 ```powershell
 dotnet build src/TerrariaRuntime.SourceSetup -c Release
 $tool = "src/TerrariaRuntime.SourceSetup/bin/Release/net11.0/TerrariaRuntime.SourceSetup.dll"
-$server = "src/terraria-server-1461/1461/Linux/TerrariaServer.exe"
-$workspace = "artifacts/source-setup/local-1461"
+$server = "src/terraria-server-1462/1462/Linux/TerrariaServer.exe"
+$workspace = "artifacts/source-setup/local-1462"
 dotnet $tool assemble $server $workspace src/TerrariaRuntime.SourceSetup/patches
 dotnet $tool verify $workspace --vega-hooks
 ```

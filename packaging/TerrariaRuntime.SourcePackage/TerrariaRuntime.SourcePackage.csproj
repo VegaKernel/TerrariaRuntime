@@ -2,9 +2,9 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <PackageId>TerrariaRuntime</PackageId>
-    <Version>2.0.0-rc.2</Version>
+    <Version>2.0.0-rc.6</Version>
     <Authors>VegaKernel and TerrariaRuntime contributors</Authors>
-    <Description>Source-built Terraria 1.4.6.1 dedicated runtime with data-oriented native tiles and direct TerrariaRuntime hooks.</Description>
+    <Description>Source-built Terraria 1.4.6.2 dedicated runtime with data-oriented native tiles and direct TerrariaRuntime hooks.</Description>
     <PackageProjectUrl>https://github.com/VegaKernel/TerrariaRuntime</PackageProjectUrl>
     <RepositoryUrl>https://github.com/VegaKernel/TerrariaRuntime</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

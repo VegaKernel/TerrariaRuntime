@@ -15,9 +15,9 @@
 
         The server package targets .NET 11 and provides the TerrariaRuntime and TerrariaRuntime.Hooks assemblies.
     </description>
-    <summary>TerrariaRuntime [INJECT_VERSION] for Terraria 1.4.6.1[INJECT_GIT_HASH]</summary>
+    <summary>TerrariaRuntime [INJECT_VERSION] for Terraria 1.4.6.2[INJECT_GIT_HASH]</summary>
     <releaseNotes>
-      TerrariaRuntime 1.1.11 for Terraria 1.4.6.1 retains native reference tiles and retires experimental structural storage validation. Existing generated hooks and the native world format remain unchanged.
+      TerrariaRuntime for Terraria 1.4.6.2 retains native reference tiles and existing generated hooks.
     </releaseNotes>
     <tags>Terraria,TerrariaRuntime</tags>
     [INJECT_DEPENDENCIES]

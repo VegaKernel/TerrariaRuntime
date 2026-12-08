@@ -34,7 +34,7 @@ internal static class SourcePatches
             foreach (bool check in new[] { true, false })
             {
                 string[] prefix = ["--git-dir=" + context, "--work-tree=" + workspace.Candidate,
-                    "-c", "core.autocrlf=false", "apply"];
+                    "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "apply"];
                 string[] args = check ? [.. prefix, "--check", "-p2", "--whitespace=nowarn", normalized] :
                     [.. prefix, "-p2", "--whitespace=nowarn", normalized];
                 var result = await LocalProcess.RunAsync(Git, workspace.Candidate, args, token);
@@ -62,7 +62,7 @@ internal static class SourcePatches
             if (hasLeft && hasRight && File.ReadAllBytes(left).AsSpan().SequenceEqual(File.ReadAllBytes(right))) continue;
 
             var result = await LocalProcess.RunAsync(Git, workspace.Root,
-                ["-c", "core.autocrlf=false", "diff", "--no-index", "--no-ext-diff", "--no-color",
+                ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "diff", "--no-index", "--no-ext-diff", "--no-color",
                     "--abbrev=7", "--src-prefix=a/", "--dst-prefix=b/", "--no-renames", "--diff-algorithm=myers",
                     "--unified=3", "--indent-heuristic", "--", hasLeft ? original : "/dev/null", hasRight ? candidate : "/dev/null"],
                 token, capture: true);

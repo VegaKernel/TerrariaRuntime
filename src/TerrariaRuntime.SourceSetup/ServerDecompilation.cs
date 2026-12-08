@@ -12,8 +12,8 @@ namespace TerrariaRuntime.SourceSetup;
 internal static class ServerDecompilation
 {
     // Use the Linux server because the official archive carries the complete managed
-    // Mono/FNA reference set. The current production IL patcher still uses the Windows server.
-    public const string LinuxServerHash = "DFBE424CC369DF146534536EA1C1CC6D1F37573AC37A5F4BA74948C0D6CBB211";
+    // Mono/FNA reference set. The legacy IL patcher uses the Windows server.
+    public const string LinuxServerHash = "669088427736C62FA8162B010584E3D09A00C8A0D1DDBC70B7EFF2094FC2AF97";
     public const string DecompilerVersion = "9.1.0.7988";
     private static readonly Dictionary<string, string> ExternalReferences = new(StringComparer.Ordinal)
     {
@@ -21,7 +21,7 @@ internal static class ServerDecompilation
         ["System.Core"] = "1C8ECD6347D8CBD7B2426A6D70FA13801CBA46F1A1AC1060565B633CAA56AF46",
         ["System"] = "B186CC07D7DC6DBABF1BF2C268D72223D57EE5228400E3E2ACBD428FC03E8CDF",
         ["FNA"] = "46D201F59CE6C3827414B2C2C5141C218ACABDA605B02E564D73CA2EFB2A3171",
-        ["OpenNAT"] = "448DD7EFEBC1BC68D0B31D4F515DCE97D7F9D415AB38E4E19E6568F319A94BA0",
+        ["OpenNAT"] = "CDE962C2CE8E04FCDB3B7B06A152D1B49444B04BC8C4F42E75E1F446BD89B744",
         ["System.Windows.Forms"] = "0C850CD1D5343599A1C3CB2751E280903FB3668C29EF0AED93E3D84C453BEECF",
         ["System.Drawing"] = "AC8A0902494A1FED2911032D7CCA37D8D37954D3B551933D38AD30333C7D05D8",
         ["System.Runtime.Serialization"] = "109DE79302A2D2A32FBA7FA04FC912ED7D0E4E941C813F091D6B505E490EEF89",
@@ -33,7 +33,7 @@ internal static class ServerDecompilation
     {
         using var stream = File.OpenRead(input);
         if (Convert.ToHexString(SHA256.HashData(stream)) != LinuxServerHash)
-            throw new InvalidDataException("Expected the unmodified Terraria 1.4.6.1 Linux dedicated server.");
+            throw new InvalidDataException("Expected the unmodified Terraria 1.4.6.2 Linux dedicated server.");
     }
 
     public static void Prepare(string input, string workspace, CancellationToken token)
@@ -139,7 +139,7 @@ internal static class ServerDecompilation
 
     private static void NormalizeDecompilerOutput(string original, CancellationToken token)
     {
-        // Two pinned 1.4.6.1 server-only decompiler artefacts. Fail loudly if a
+        // Two pinned server-only decompiler artefacts. Fail loudly if a
         // newer decompiler/input changes either expression; never guess a match.
         ReplaceOnce(Path.Combine(original, "Terraria", "Main.cs"),
             "this as Microsoft.Xna.Framework.Game", "(object)this as Microsoft.Xna.Framework.Game");

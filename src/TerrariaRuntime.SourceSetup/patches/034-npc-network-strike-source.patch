@@ -3,10 +3,10 @@ diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuff
 +++ b/candidate/Terraria/MessageBuffer.cs
 @@ -1863,7 +1863,8 @@
  			}
- 			if (num224 >= 0)
+ 			if (num218 >= 0)
  			{
--				nPC7.StrikeNPC(num224, num225, num226, b17 == 1, fromNet: true, (Main.netMode == 2) ? whoAmI : 255);
-+				nPC7.StrikeNPC(num224, num225, num226, b17 == 1, fromNet: true, (Main.netMode == 2) ? whoAmI : 255,
+-				nPC6.StrikeNPC(num218, num219, num220, b15 == 1, fromNet: true, (Main.netMode == 2) ? whoAmI : 255);
++				nPC6.StrikeNPC(num218, num219, num220, b15 == 1, fromNet: true, (Main.netMode == 2) ? whoAmI : 255,
 +					entity: Main.netMode == 2 ? Main.player[whoAmI] : null);
  			}
  			else

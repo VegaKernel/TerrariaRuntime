@@ -1,4 +1,4 @@
-# Integrating a Terraria 1.4.6.1 server host
+# Integrating a Terraria 1.4.6.2 server host with the 1.x runtime
 
 TerrariaRuntime owns the patched vanilla assembly and hook ABI. A host such as
 Vega owns transport and policy, not Terraria's gameplay or `.wld` format.

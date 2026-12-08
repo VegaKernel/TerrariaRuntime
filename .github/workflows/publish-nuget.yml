@@ -35,13 +35,13 @@ jobs:
       - name: Assemble pinned source SoA runtime
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'terraria-server-1461.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'terraria-server-1462.zip'
           $inputRoot = Join-Path $env:RUNNER_TEMP 'terraria-source-input'
-          Invoke-WebRequest 'https://terraria.org/api/download/pc-dedicated-server/terraria-server-1461.zip' -OutFile $archive
+          Invoke-WebRequest 'https://terraria.org/api/download/pc-dedicated-server/terraria-server-1462.zip' -OutFile $archive
           Expand-Archive $archive -DestinationPath $inputRoot
           dotnet build src/TerrariaRuntime.SourceSetup -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet src/TerrariaRuntime.SourceSetup/bin/Release/net11.0/TerrariaRuntime.SourceSetup.dll assemble-vega-soa (Join-Path $inputRoot '1461/Linux/TerrariaServer.exe') (Join-Path $env:RUNNER_TEMP 'soa-native') src/TerrariaRuntime.SourceSetup/patches
+          dotnet src/TerrariaRuntime.SourceSetup/bin/Release/net11.0/TerrariaRuntime.SourceSetup.dll assemble-vega-soa (Join-Path $inputRoot '1462/Linux/TerrariaServer.exe') (Join-Path $env:RUNNER_TEMP 'soa-native') src/TerrariaRuntime.SourceSetup/patches
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Pack and execute a clean NuGet consumer on Linux

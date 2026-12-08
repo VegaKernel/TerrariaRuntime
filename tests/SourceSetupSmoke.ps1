@@ -31,7 +31,7 @@ function Read-Lf($path) { [IO.File]::ReadAllText($path).Replace("`r`n", "`n") }
 function New-Fixture($name) {
     $path = Join-Path $root $name
     New-Item -ItemType Directory -Path "$path/original", "$path/candidate" | Out-Null
-    Write-Utf8 "$path/workspace.json" '{"Schema":"TerrariaRuntime.SourceSetup/1","InputSha256":"DFBE424CC369DF146534536EA1C1CC6D1F37573AC37A5F4BA74948C0D6CBB211","DecompilerVersion":"9.1.0.7988"}'
+    Write-Utf8 "$path/workspace.json" '{"Schema":"TerrariaRuntime.SourceSetup/1","InputSha256":"669088427736C62FA8162B010584E3D09A00C8A0D1DDBC70B7EFF2094FC2AF97","DecompilerVersion":"9.1.0.7988"}'
     return $path
 }
 
@@ -131,7 +131,9 @@ if ($OfficialServer) {
         $candidateAssembly = Join-Path $workspace 'build-net11/bin/TerrariaServer/release/TerrariaServer.dll'
         dotnet build (Join-Path $repo 'tests/SourceHostHookProbe') -c Release "-p:CandidateAssembly=$candidateAssembly"
         if ($LASTEXITCODE -ne 0) { throw 'Source host probe build failed.' }
-        dotnet run --project (Join-Path $repo 'tests/WorldSaveBufferSmoke') -c Release "-p:RuntimeAssemblyPath=$candidateAssembly"
+        # The legacy IL workflow uses the same probe with a different assembly identity.
+        dotnet run --project (Join-Path $repo 'tests/WorldSaveBufferSmoke') -c Release `
+            --artifacts-path (Join-Path $root 'world-save-buffer-build') "-p:RuntimeAssemblyPath=$candidateAssembly"
         if ($LASTEXITCODE -ne 0) { throw 'Source native save buffer verification failed.' }
         dotnet run --project (Join-Path $repo 'tests/SourceTileRleProbe') -c Release "-p:RuntimeAssemblyPath=$candidateAssembly" -- verify-default
         if ($LASTEXITCODE -ne 0) { throw 'Source native RLE verification failed.' }

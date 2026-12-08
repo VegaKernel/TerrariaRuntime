@@ -2,7 +2,7 @@ diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuff
 --- a/original/Terraria/MessageBuffer.cs
 +++ b/candidate/Terraria/MessageBuffer.cs
 @@ -1822,6 +1822,7 @@
- 			if (flag18)
+ 			if (flag20)
  			{
  				proj2.SetDefaultsFromSpawnValues();
 +				TerrariaRuntime.Hooks.MessageBuffer.NotifyServerProjectileSync(this, proj2);
@@ -11,11 +11,11 @@ diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuff
  			{
 @@ -1852,6 +1853,8 @@
  				{
- 					num224 = 0;
+ 					num218 = 0;
  				}
-+				if (!TerrariaRuntime.Hooks.MessageBuffer.ResolveServerNpcHit(this, nPC7, ref num224, ref num225, ref num226, ref b17))
++				if (!TerrariaRuntime.Hooks.MessageBuffer.ResolveServerNpcHit(this, nPC6, ref num218, ref num219, ref num220, ref b15))
 +					break;
- 				nPC7.PlayerInteraction(whoAmI);
+ 				nPC6.PlayerInteraction(whoAmI);
  			}
  			else
 @@ -1902,10 +1905,12 @@

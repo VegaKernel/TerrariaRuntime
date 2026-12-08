@@ -132,7 +132,7 @@ diff --git a/original/Terraria/MessageBuffer.cs b/candidate/Terraria/MessageBuff
 +				TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(whoAmI);
  				NetMessage.buffer[whoAmI].broadcast = true;
  				NetMessage.SyncConnectedPlayer(whoAmI);
- 				bool flag17 = Netplay.DoesPlayerSlotCountAsAHost(whoAmI);
+ 				bool flag11 = Netplay.DoesPlayerSlotCountAsAHost(whoAmI);
 @@ -3125,7 +3127,7 @@
  			break;
  		}

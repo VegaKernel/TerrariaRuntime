@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <RuntimePackageVersion Condition="'$(RuntimePackageVersion)' == ''">2.0.0-rc.2</RuntimePackageVersion>
+    <RuntimePackageVersion Condition="'$(RuntimePackageVersion)' == ''">2.0.0-rc.6</RuntimePackageVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="TerrariaRuntime" Version="[$(RuntimePackageVersion)]" />
