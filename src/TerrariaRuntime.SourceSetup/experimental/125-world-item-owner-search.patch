@@ -1,0 +1,74 @@
+--- a/original/Terraria/WorldItem.cs
++++ b/candidate/Terraria/WorldItem.cs
+@@ -255,8 +255,17 @@
+ 	private int FindOwnerCandidateCore(Player[] players, int count, float maxDistance)
+ 	{
+ 		float num3 = maxDistance;
+ 		int num2 = 255;
++		// ItemSpace and CanPullItem are read-only; these values do not change
++		// during the ordered selection. Keep the native floating-point order.
++		int itemType = type;
++		bool manaPickup = itemType == 184 || itemType == 1735 || itemType == 1868;
++		bool lifePickup = itemType == 58 || itemType == 1734 || itemType == 1867;
++		bool alwaysManaPickup = itemType == 4143;
++		Vector2 itemPosition = position;
++		float itemHalfWidth = width / 2;
++		float itemHeight = height;
+ 		for (int i = 0; i < count; i++)
+ 		{
+ 			if (grabDelayTime > 0 && grabDelayPlayer == i)
+ 			{
+@@ -266,29 +275,32 @@
+ 			if (player == null || !player.active || player.dead)
+ 			{
+ 				continue;
+ 			}
+-			Player.ItemSpaceStatus status = player.ItemSpace(this);
+-			if (player.CanPullItem(this, status))
+-			{
+-				float num4 = Math.Abs(player.position.X + (float)(player.width / 2) - position.X - (float)(width / 2)) + Math.Abs(player.position.Y + (float)(player.height / 2) - position.Y - (float)height);
+-				if (player.manaMagnet && (type == 184 || type == 1735 || type == 1868))
+-				{
+-					num4 -= (float)Item.manaGrabRange;
+-				}
+-				if (player.lifeMagnet && (type == 58 || type == 1734 || type == 1867))
+-				{
+-					num4 -= (float)Item.lifeGrabRange;
+-				}
+-				if (type == 4143)
+-				{
+-					num4 -= (float)Item.manaGrabRange;
+-				}
+-				if (num3 > num4)
+-				{
+-					num3 = num4;
+-					num2 = i;
+-				}
++			// Until there is a winner, keep the inexpensive native rejection order.
++			bool hasOwner = num2 != 255;
++			if (!hasOwner && !player.CanPullItem(this, player.ItemSpace(this)))
++			{
++				continue;
++			}
++			float num4 = Math.Abs(player.position.X + (float)(player.width / 2) - itemPosition.X - itemHalfWidth) + Math.Abs(player.position.Y + (float)(player.height / 2) - itemPosition.Y - itemHeight);
++			if (manaPickup && player.manaMagnet)
++			{
++				num4 -= (float)Item.manaGrabRange;
++			}
++			if (lifePickup && player.lifeMagnet)
++			{
++				num4 -= (float)Item.lifeGrabRange;
++			}
++			if (alwaysManaPickup)
++			{
++				num4 -= (float)Item.manaGrabRange;
++			}
++			// Inventory suitability cannot affect a candidate that would not win.
++			if (num3 > num4 && (!hasOwner || player.CanPullItem(this, player.ItemSpace(this))))
++			{
++				num3 = num4;
++				num2 = i;
+ 			}
+ 		}
+ 		return num2;
+ 	}

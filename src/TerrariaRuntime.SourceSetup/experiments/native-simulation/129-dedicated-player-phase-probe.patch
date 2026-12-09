@@ -1,0 +1,169 @@
+--- a/original/TerrariaRuntime/NativeTickPhaseProbe.cs
++++ b/candidate/TerrariaRuntime/NativeTickPhaseProbe.cs
+@@ -14,8 +14,36 @@
+     private static readonly List<Sample> Slow = new(32);
+     private static long started, previous;
+     private static bool tracking;
+-    private static int slowCount;
+-    private static readonly long Threshold = Stopwatch.Frequency * 35 / 1000;
++    private static int slowCount, activeCount, measuredCount;
++    private static readonly long[] Totals = new long[Names.Length];
++    private static readonly string[] PlayerNames = ["pre-effects", "reset-effects", "projectile-cache", "buffs", "equips", "armor-and-stats", "controls", "movement", "item-check", "frame-and-tail"];
++    private static readonly long[] PlayerParts = new long[PlayerNames.Length];
++    private static readonly long[] PlayerTotals = new long[PlayerNames.Length];
++    private static long playerStarted;
++    private static int playerPart;
++
++    internal static void BeginPlayer()
++    {
++        if (!tracking) return;
++        playerPart = 0;
++        playerStarted = Stopwatch.GetTimestamp();
++    }
++
++    internal static void MarkPlayer(int nextPart)
++    {
++        if (playerStarted == 0) return;
++        long stamp = Stopwatch.GetTimestamp();
++        PlayerParts[playerPart] += stamp - playerStarted;
++        playerStarted = stamp;
++        playerPart = nextPart;
++    }
++
++    internal static void EndPlayer()
++    {
++        MarkPlayer(0);
++        playerStarted = 0;
++    }
++    private static readonly long Threshold = Stopwatch.Frequency * 12 / 1000;
+     private static readonly string[] ProjectileNames = ["ai", "movement", "damage", "kill", "network", "place-tile", "tile-explosion"];
+     private static readonly long[] ProjectileParts = new long[ProjectileNames.Length];
+     private static readonly List<ProjectileSample> SlowProjectiles = new(32);
+@@ -56,11 +84,12 @@
+         }
+     }
+ 
+-    private sealed record Sample(uint Tick, long Elapsed, long[] Phases);
++    private sealed record Sample(uint Tick, long Elapsed, long[] Phases, long[] PlayerParts);
+ 
+     internal static void Begin()
+     {
+         Array.Clear(Phases);
++        Array.Clear(PlayerParts);
+         started = previous = Stopwatch.GetTimestamp();
+         tracking = true;
+     }
+@@ -78,20 +107,30 @@
+         Mark(15);
+         tracking = false;
+         long elapsed = previous - started;
++        // Exclude fixture admission and 300 active native warm-up ticks.
++        if (Phases[4] == 0 || ++activeCount <= 300) return;
++        measuredCount++;
++        for (int i = 0; i < Totals.Length; i++) Totals[i] += Phases[i];
++        for (int i = 0; i < PlayerTotals.Length; i++) PlayerTotals[i] += PlayerParts[i];
+         if (elapsed < Threshold) return;
+         slowCount++;
+-        if (Slow.Count < 32) Slow.Add(new(tick, elapsed, (long[])Phases.Clone()));
++        if (Slow.Count < 32) Slow.Add(new(tick, elapsed, (long[])Phases.Clone(), (long[])PlayerParts.Clone()));
+         else
+         {
+             int smallest = 0;
+             for (int i = 1; i < Slow.Count; i++) if (Slow[i].Elapsed < Slow[smallest].Elapsed) smallest = i;
+-            if (elapsed > Slow[smallest].Elapsed) Slow[smallest] = new(tick, elapsed, (long[])Phases.Clone());
++            if (elapsed > Slow[smallest].Elapsed) Slow[smallest] = new(tick, elapsed, (long[])Phases.Clone(), (long[])PlayerParts.Clone());
+         }
+     }
+ 
+     internal static void Dump()
+     {
+-        Console.WriteLine($"native-phase:slow-ticks={slowCount}");
++        Console.WriteLine($"native-phase:slow-ticks={slowCount}:measured={measuredCount}");
++        if (measuredCount > 0)
++        {
++            for (int i = 0; i < Totals.Length; i++) Console.WriteLine($"native-mean:{Names[i]}={Ms(Totals[i] / measuredCount)}");
++            for (int i = 0; i < PlayerTotals.Length; i++) Console.WriteLine($"native-player-mean:{PlayerNames[i]}={Ms(PlayerTotals[i] / measuredCount)}");
++        }
+         foreach (var sample in SlowProjectiles)
+         {
+             string text = $"native-projectile:tick={sample.Tick}:slot={sample.Slot}:type={sample.Type}:style={sample.Style}:total={Ms(sample.Elapsed)}";
+@@ -102,6 +141,7 @@
+         {
+             string text = $"native-phase:tick={sample.Tick}:total={Ms(sample.Elapsed)}";
+             for (int i = 0; i < Names.Length; i++) text += $":{Names[i]}={Ms(sample.Phases[i])}";
++            for (int i = 0; i < PlayerNames.Length; i++) text += $":player-{PlayerNames[i]}={Ms(sample.PlayerParts[i])}";
+             Console.WriteLine(text);
+         }
+     }
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -18163,7 +18163,12 @@
+ 			try
+ 			{
+ 				var actor = TerrariaRuntime.ServerPlayerActors.GetActorForUpdate(i);
+-				if (actor == null) player[i].Update(i);
++				if (actor == null)
++				{
++					TerrariaRuntime.NativeTickPhaseProbe.BeginPlayer();
++					try { player[i].Update(i); }
++					finally { TerrariaRuntime.NativeTickPhaseProbe.EndPlayer(); }
++				}
+ 				else actor.UpdateNative(player[i]);
+ 				if (player[i].active && !player[i].ghost)
+ 				{
+--- a/original/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -25684,6 +25684,7 @@
+ 		{
+ 			Yoraiz0rEye();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(1);
+ 		ResetEffects();
+ 		UpdateDyes();
+ 		if (CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>().IsEnabledForPlayer(whoAmI))
+@@ -25755,7 +25756,9 @@
+ 			}
+ 		}
+ 		Array.Clear(buffImmune, 0, BuffID.Count);
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(2);
+ 		UpdateProjectileCaches(i);
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(3);
+ 		UpdateBuffs(i);
+ 		if (whoAmI == Main.myPlayer)
+ 		{
+@@ -25823,7 +25826,9 @@
+ 		{
+ 			_portalPhysicsTime--;
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(4);
+ 		UpdateEquips(i);
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(5);
+ 		UpdateSunScorch();
+ 		DoUnbreakableWallScan(force: true);
+ 		if (Main.npcShop <= 0)
+@@ -26170,6 +26175,7 @@
+ 			pickSpeed = 0.3f;
+ 		}
+ 		CapAttackSpeeds();
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(6);
+ 		UpdateLifeRegen();
+ 		if (chlorophyteSpore && Main.rand.Next(60) == 0)
+ 		{
+@@ -27856,6 +27862,7 @@
+ 		{
+ 			leftTimer = 7;
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(7);
+ 		GrappleMovement();
+ 		StickyMovement();
+ 		CheckDrowning();
+@@ -28491,7 +28498,9 @@
+ 		{
+ 			ItemCheck_ManageRightClickFeatures();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(8);
+ 		ItemCheckWrapped(i);
++		TerrariaRuntime.NativeTickPhaseProbe.MarkPlayer(9);
+ 		PlayerFrame();
+ 		DoDeadCellsBeheadedParticles();
+ 		if (mount.Type == 8)

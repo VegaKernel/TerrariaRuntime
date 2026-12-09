@@ -1,0 +1,31 @@
+--- a/original/TerrariaRuntime/DedicatedJitWarmup.cs
++++ b/candidate/TerrariaRuntime/DedicatedJitWarmup.cs
+@@ -22,12 +22,24 @@
+         long start = Stopwatch.GetTimestamp();
+-        // Both the first FallingStarSpawner and ordinary arrow can arrive late.
+-        // Prepare the observed native projectile paths, without spawning one.
++        // First real player update, inventory/effects and item/animation dispatch.
++        PrepareNamed(typeof(Player), "Update", "ResetEffects", "UpdateDyes", "UpdateEquips", "UpdateBuffs",
++            "UpdateArmorSets", "PlayerFrame", "ItemCheckWrapped", "ItemCheckCore");
++        // Both the first FallingStarSpawner and ordinary arrow can arrive late.
++        // Prepare the observed native projectile paths, without spawning one.
+         PrepareNamed(typeof(Projectile), "Update", "AI", "AI_148_StarSpawner", "AI_001", "HandleMovement", "Damage",
+             "Kill_Inner", "Damage_PVE_Inner", "Colliding",
+             "terraria_runtime_on_Kill_ExplodeTiles", "GetCollisionParams", "StatusNPC");
+-        PrepareNamed(typeof(NPC), "HitEffect", "StrikeNPC_Inner", "checkDead", "DoDeathEvents",
++        // General AI dispatcher plus common enemies, town NPCs and boss AI.
++        PrepareNamed(typeof(NPC), "UpdateNPC", "AI", "terraria_runtime_hook_AI", "SpawnNPC", "NewNPC",
++            "AI_001_Slimes", "AI_002_FloatingEye", "AI_003_Fighters", "AI_005_EaterOfSouls", "AI_006_Worms",
++            "AI_007_TownEntities", "AI_015_KingSlime", "AI_077_MoonLordCore", "AI_078_MoonLordHands",
++            "AI_079_MoonLordHead", "AI_081_TrueEyeOfCthulhu", "HitEffect", "StrikeNPC_Inner", "checkDead", "DoDeathEvents",
+             "NPCLoot", "NPCLoot_DropItems", "NPCLoot_DropMoney", "NPCLoot_DropHeals");
+-        PrepareNamed(typeof(WorldGen), "KillTile_MakeTileDust", "KillTile_GetItemDrops", "KillTile_DropBait",
++        // Native serialization and the first active dedicated update.
++        PrepareNamed(typeof(NetMessage), "SendData", "orig_SendData", "SendSection", "SyncOnePlayer",
++            "CompressTileBlock", "CompressTileBlockCore");
++        PrepareNamed(typeof(Main), "DoUpdateInWorld_Inner", "UpdateServer");
++        PrepareNamed(typeof(WorldGen), "UpdateWorld", "UpdateWorld_OvergroundTile", "UpdateWorld_UndergroundTile",
++            "KillTile_MakeTileDust", "KillTile_GetItemDrops", "KillTile_DropBait",
+             "CheckTileBreakability", "CheckTileBreakability2_ShouldTileSurvive", "AttemptFossilShattering",
+             "SpawnThingsFromPot", "terraria_runtime_on_Check3x2", "GrowTree", "GrowCactus", "CactusFrame",
+             "CheckCactus", "Convert", "Check2x1", "CheckCatTail");

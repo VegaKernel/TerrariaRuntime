@@ -13,6 +13,7 @@ internal static class ScopedWorldProbe
     {
         VerifySections();
         VerifyTargets();
+        WorldItemOwnerProbe.Verify();
         Console.WriteLine("source-soa:explicit-world-sections-and-targets:PASS");
     }
 

@@ -16,7 +16,7 @@ The fork intentionally supports one target: the PC dedicated server.
 - SDK: `11.0.100`, pinned by `global.json`
 - Terraria server: `1.4.6.2`
 - Package ID: `TerrariaRuntime`
-- Package version: `2.0.0-rc.6`
+- Package version: `2.0.0-rc.7`
 - Runtime hooks: direct source hooks, no runtime IL detours required
 
 Client patching, mobile and tModLoader targets remain out of scope. The
@@ -34,6 +34,10 @@ For the 2.x source runtime, use the pinned official Linux server input and
 `tests/SourcePackageSmoke.ps1` to pack the candidate and execute it from a
 clean NuGet consumer. The tag workflow runs this gate on Linux before
 publishing. Neither generated source nor original game archives are uploaded.
+The [dropped-item owner selection qualification](docs/SOURCE-ITEM-OWNER-SELECTION.md)
+records the exact native equivalence and 255-player measurements for experimental patch 125 (not enabled by default).
+The [projectile JIT qualification](docs/SOURCE-PROJECTILE-JIT-WARMUP.md) documents
+pre-admission preparation of the native projectile and first-player/NPC update paths (patches 126 and 128).
 
 ### Historical 1.x IL build
 

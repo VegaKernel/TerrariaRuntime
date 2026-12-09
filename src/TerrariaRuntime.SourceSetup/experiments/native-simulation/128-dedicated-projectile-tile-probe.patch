@@ -1,0 +1,33 @@
+--- a/original/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -78966,7 +78966,9 @@
+ 		}
+ 		if (flag2)
+ 		{
++			long killTileStamp = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 			Kill_ExplodeTiles();
++			TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(6, killTileStamp);
+ 		}
+ 	}
+ 
+@@ -79260,7 +79262,9 @@
+ 					}
+ 					if (!flag2)
+ 					{
++						long placeStamp = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 						flag = WorldGen.PlaceTile(num15, num16, num17, mute: false, forced: true);
++						TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(5, placeStamp);
+ 					}
+ 					if (!flag2 && Main.tile[num15, num16].active() && Main.tile[num15, num16].type == num17)
+ 					{
+--- a/original/TerrariaRuntime/NativeTickPhaseProbe.cs
++++ b/candidate/TerrariaRuntime/NativeTickPhaseProbe.cs
+@@ -16,7 +16,7 @@
+     private static bool tracking;
+     private static int slowCount;
+     private static readonly long Threshold = Stopwatch.Frequency * 35 / 1000;
+-    private static readonly string[] ProjectileNames = ["ai", "movement", "damage", "kill", "network"];
++    private static readonly string[] ProjectileNames = ["ai", "movement", "damage", "kill", "network", "place-tile", "tile-explosion"];
+     private static readonly long[] ProjectileParts = new long[ProjectileNames.Length];
+     private static readonly List<ProjectileSample> SlowProjectiles = new(32);
+     private static long projectileStarted;

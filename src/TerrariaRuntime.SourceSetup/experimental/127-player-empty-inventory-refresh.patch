@@ -1,0 +1,17 @@
+--- a/original/Terraria/Player.cs
++++ b/candidate/Terraria/Player.cs
+@@ -13001,8 +13001,12 @@
+ 		for (int j = 0; j < 58; j++)
+ 		{
+ 			int type = inventory[j].type;
+-			RefreshInfoAccsFromItemType(type);
+-			RefreshMechanicalAccsFromItemType(type);
++			// Empty inventory slots have no information or mechanical accessory effects.
++			if (type != 0)
++			{
++				RefreshInfoAccsFromItemType(type);
++				RefreshMechanicalAccsFromItemType(type);
++			}
+ 			RefreshAutoKitingFromItemTypeAndSlot(type, j);
+ 			if (type == 4743)
+ 			{

@@ -1,0 +1,174 @@
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -18331,7 +18331,10 @@
+ 			ProjectileUpdateLoopIndex = i;
+ 			try
+ 			{
+-				projectile[i].Update(i);
++				var current = projectile[i];
++				TerrariaRuntime.NativeTickPhaseProbe.BeginProjectile(i, current.active, current.type, current.aiStyle);
++				current.Update(i);
++				TerrariaRuntime.NativeTickPhaseProbe.EndProjectile(GameUpdateCount);
+ 			}
+ 			catch
+ 			{
+--- a/original/Terraria/Projectile.cs
++++ b/candidate/Terraria/Projectile.cs
+@@ -16847,7 +16847,9 @@
+ 			netUpdate = false;
+ 			if (active)
+ 			{
++				long probePart0 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 				AI();
++				TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(0, probePart0);
+ 			}
+ 			if (ShouldUseWindPhysics() && (double)base.Center.Y < Main.worldSurface * 16.0 && (Main.tile[(int)base.Center.X / 16, (int)base.Center.Y / 16]).IsValid && Main.tile[(int)base.Center.X / 16, (int)base.Center.Y / 16].wall == 0 && ((velocity.X > 0f && Main.windSpeedCurrent < 0f) || (velocity.X < 0f && Main.windSpeedCurrent > 0f) || Math.Abs(velocity.X) < Math.Abs(Main.windSpeedCurrent * Main.windPhysicsStrength) * 180f) && Math.Abs(velocity.X) < 16f)
+ 			{
+@@ -16856,7 +16858,9 @@
+ 			}
+ 			if (owner < 255 && !Main.player[owner].active)
+ 			{
++				long probePart1 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 				Kill();
++				TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(3, probePart1);
+ 			}
+ 			if (type == 242 || type == 302 || type == 638)
+ 			{
+@@ -16892,7 +16896,9 @@
+ 				{
+ 					if (ProjectileID.Sets.IsDestroyedByWater[type])
+ 					{
++						long probePart2 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 						Kill();
++						TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(3, probePart2);
+ 					}
+ 					if (type == 2)
+ 					{
+@@ -16910,7 +16916,9 @@
+ 					wet = false;
+ 					if (flag && ai[0] >= 0f)
+ 					{
++						long probePart3 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 						Kill();
++						TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(3, probePart3);
+ 					}
+ 				}
+ 				if (flag2)
+@@ -17087,7 +17095,9 @@
+ 			}
+ 			oldPosition = position;
+ 			oldDirection = direction;
++			long probePart4 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 			HandleMovement(wetVelocity);
++			TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(1, probePart4);
+ 			if (AutomaticallyChangesDirection())
+ 			{
+ 				if (velocity.X < 0f)
+@@ -17151,7 +17161,9 @@
+ 					_ => 58, 
+ 				}, velocity.X * 0.5f, velocity.Y * 0.5f, 150, default(Color), 1.2f);
+ 			}
++			long probePart5 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 			Damage();
++			TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(2, probePart5);
+ 			if (type == 434 && localAI[0] == 0f && numUpdates == 0)
+ 			{
+ 				extraUpdates = 1;
+@@ -17277,11 +17289,15 @@
+ 			timeLeft--;
+ 			if (timeLeft <= 0)
+ 			{
++				long probePart6 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 				Kill();
++				TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(3, probePart6);
+ 			}
+ 			if (penetrate == 0)
+ 			{
++				long probePart7 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 				Kill();
++				TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(3, probePart7);
+ 			}
+ 			if (!active || owner != Main.myPlayer)
+ 			{
+@@ -17300,7 +17316,9 @@
+ 				if (netSpam < 60)
+ 				{
+ 					netSpam += 5;
++					long probePart8 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 					NetMessage.SendData(27, -1, -1, null, i);
++					TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(4, probePart8);
+ 					netUpdate2 = false;
+ 				}
+ 				else
+@@ -17327,7 +17345,9 @@
+ 		{
+ 			if (array[i] && Main.player[i].active && Netplay.Clients[i].IsSectionActive(NetSectionCoordinates))
+ 			{
++				long probePart9 = TerrariaRuntime.NativeTickPhaseProbe.StartProjectilePart();
+ 				NetMessage.SendData(27, i, -1, null, whoAmI);
++				TerrariaRuntime.NativeTickPhaseProbe.EndProjectilePart(4, probePart9);
+ 			}
+ 		}
+ 	}
+--- a/original/TerrariaRuntime/NativeTickPhaseProbe.cs
++++ b/candidate/TerrariaRuntime/NativeTickPhaseProbe.cs
+@@ -16,6 +16,46 @@
+     private static bool tracking;
+     private static int slowCount;
+     private static readonly long Threshold = Stopwatch.Frequency * 35 / 1000;
++    private static readonly string[] ProjectileNames = ["ai", "movement", "damage", "kill", "network"];
++    private static readonly long[] ProjectileParts = new long[ProjectileNames.Length];
++    private static readonly List<ProjectileSample> SlowProjectiles = new(32);
++    private static long projectileStarted;
++    private static int projectileSlot, projectileType, projectileStyle;
++    private sealed record ProjectileSample(uint Tick, int Slot, int Type, int Style, long Elapsed, long[] Parts);
++
++    internal static void BeginProjectile(int slot, bool active, int type, int style)
++    {
++        projectileStarted = 0;
++        if (!tracking || !active) return;
++        projectileSlot = slot; projectileType = type; projectileStyle = style;
++        Array.Clear(ProjectileParts);
++        projectileStarted = Stopwatch.GetTimestamp();
++    }
++
++    internal static long StartProjectilePart() => projectileStarted == 0 ? 0 : Stopwatch.GetTimestamp();
++
++    internal static void EndProjectilePart(int part, long start)
++    {
++        if (start != 0) ProjectileParts[part] += Stopwatch.GetTimestamp() - start;
++    }
++
++    internal static void EndProjectile(uint tick)
++    {
++        if (projectileStarted == 0) return;
++        long elapsed = Stopwatch.GetTimestamp() - projectileStarted;
++        projectileStarted = 0;
++        if (elapsed < Stopwatch.Frequency / 100) return;
++        if (SlowProjectiles.Count < 32)
++            SlowProjectiles.Add(new(tick, projectileSlot, projectileType, projectileStyle, elapsed, (long[])ProjectileParts.Clone()));
++        else
++        {
++            int smallest = 0;
++            for (int i = 1; i < SlowProjectiles.Count; i++) if (SlowProjectiles[i].Elapsed < SlowProjectiles[smallest].Elapsed) smallest = i;
++            if (elapsed > SlowProjectiles[smallest].Elapsed)
++                SlowProjectiles[smallest] = new(tick, projectileSlot, projectileType, projectileStyle, elapsed, (long[])ProjectileParts.Clone());
++        }
++    }
++
+     private sealed record Sample(uint Tick, long Elapsed, long[] Phases);
+ 
+     internal static void Begin()
+@@ -52,6 +92,12 @@
+     internal static void Dump()
+     {
+         Console.WriteLine($"native-phase:slow-ticks={slowCount}");
++        foreach (var sample in SlowProjectiles)
++        {
++            string text = $"native-projectile:tick={sample.Tick}:slot={sample.Slot}:type={sample.Type}:style={sample.Style}:total={Ms(sample.Elapsed)}";
++            for (int i = 0; i < ProjectileNames.Length; i++) text += $":{ProjectileNames[i]}={Ms(sample.Parts[i])}";
++            Console.WriteLine(text);
++        }
+         foreach (var sample in Slow)
+         {
+             string text = $"native-phase:tick={sample.Tick}:total={Ms(sample.Elapsed)}";

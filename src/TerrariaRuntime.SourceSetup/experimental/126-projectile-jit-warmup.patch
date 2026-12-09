@@ -1,0 +1,14 @@
+--- a/original/TerrariaRuntime/DedicatedJitWarmup.cs
++++ b/candidate/TerrariaRuntime/DedicatedJitWarmup.cs
+@@ -20,7 +20,10 @@
+         // Diagnostic A/B escape hatch, not a server configuration setting.
+         if (Environment.GetEnvironmentVariable("TERRARIARUNTIME_DISABLE_DEDICATED_JIT_WARMUP") == "1") return;
+         long start = Stopwatch.GetTimestamp();
+-        PrepareNamed(typeof(Projectile), "Kill_Inner", "Damage_PVE_Inner", "Colliding",
++        // Both the first FallingStarSpawner and ordinary arrow can arrive late.
++        // Prepare the observed native projectile paths, without spawning one.
++        PrepareNamed(typeof(Projectile), "Update", "AI", "AI_148_StarSpawner", "AI_001", "HandleMovement", "Damage",
++            "Kill_Inner", "Damage_PVE_Inner", "Colliding",
+             "terraria_runtime_on_Kill_ExplodeTiles", "GetCollisionParams", "StatusNPC");
+         PrepareNamed(typeof(NPC), "HitEffect", "StrikeNPC_Inner", "checkDead", "DoDeathEvents",
+             "NPCLoot", "NPCLoot_DropItems", "NPCLoot_DropMoney", "NPCLoot_DropHeals");

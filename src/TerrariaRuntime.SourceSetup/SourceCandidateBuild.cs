@@ -69,7 +69,7 @@ internal static class SourceCandidateBuild
         }
         if (soa)
             soaPatches = [.. soaPatches, "114-dedicated-jit-warmup.patch", "115-client-combat-text.patch", "116-server-player-actors.patch",
-                hosted ? "118-hosted-server-player-actor-loop.patch" : "117-server-player-actor-loop.patch", "119-server-actor-item-use.patch", "120-actor-movement-coalescing.patch", "121-server-actor-ranged-sparring.patch", "122-server-actor-summons.patch", "123-server-actor-tick-diagnostics.patch", "124-player-update-and-movement-fanout.patch"];
+                hosted ? "118-hosted-server-player-actor-loop.patch" : "117-server-player-actor-loop.patch", "119-server-actor-item-use.patch", "120-actor-movement-coalescing.patch", "121-server-actor-ranged-sparring.patch", "122-server-actor-summons.patch", "123-server-actor-tick-diagnostics.patch", "124-player-update-and-movement-fanout.patch", "126-projectile-jit-warmup.patch", "128-first-join-jit-warmup.patch"];
         foreach (string patch in soaPatches)
             if (!File.Exists(Path.Combine(patchDirectory, "..", "experimental", patch)))
                 throw new FileNotFoundException("Required SoA profile patch is missing.", patch);

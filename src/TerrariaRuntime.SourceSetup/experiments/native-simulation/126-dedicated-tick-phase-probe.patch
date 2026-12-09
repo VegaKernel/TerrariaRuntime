@@ -1,0 +1,181 @@
+--- a/original/Terraria/Main.cs
++++ b/candidate/Terraria/Main.cs
+@@ -6010,14 +6010,17 @@
+ 				if (!paced) num7 += totalMilliseconds - num6;
+ 				stopwatch.Reset();
+ 				stopwatch.Start();
++				TerrariaRuntime.NativeTickPhaseProbe.Begin();
+ 				if (oldStatusText != statusText)
+ 				{
+ 					oldStatusText = statusText;
+ 					Console.WriteLine(statusText);
+ 				}
++				TerrariaRuntime.NativeTickPhaseProbe.Mark(0);
+ 				if (Netplay.HasFullyConnectedClients || TerrariaRuntime.ServerPlayerActors.HasActors)
+ 				{
+ 					DetailedFPS.StartNextFrame();
++					TerrariaRuntime.NativeTickPhaseProbe.Mark(1);
+ 					Update(new GameTime());
+ 				}
+ 				else
+@@ -6036,6 +6039,7 @@
+ 						}
+ 					}
+ 				}
++				TerrariaRuntime.NativeTickPhaseProbe.Finish(GameUpdateCount);
+ 				TerrariaRuntime.Hooks.Main.NotifyDedicatedTickCompleted(stopwatch);
+ 				if (paced) continue;
+ 				double num8 = stopwatch.Elapsed.TotalMilliseconds + num7;
+@@ -6055,6 +6059,7 @@
+ 			}
+ 			Thread.Sleep(0);
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Dump();
+ 		TerrariaRuntime.DedicatedTickPacing.EndWait();
+ 		TerrariaRuntime.Hooks.Main.NotifyDedicatedWorldStopping();
+ 		TerrariaRuntime.ServerPlayerActors.EndWorld();
+@@ -18050,6 +18055,7 @@
+ 
+ 	private void DoUpdateInWorld_Inner()
+ 	{
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(2);
+ 		_gameUpdateCount++;
+ 		WorldUpdateStepper.DrawnThisUpdate = false;
+ 		DebugVisualizer.PreWorldUpdate();
+@@ -18058,35 +18064,43 @@
+ 			UpdateParticleSystems_World();
+ 		}
+ 		tileSolid[379] = false;
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(3);
+ 		using (SwapRandom("UpdatePlayers"))
+ 		{
+ 			UpdateWorld_Players();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(4);
+ 		NPC.RevengeManager.Update();
+ 		using (SwapRandom("SpawnNPCs"))
+ 		{
+ 			UpdateWorld_SpawnNPCs();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(5);
+ 		using (SwapRandom("UpdatePressurePlates"))
+ 		{
+ 			PressurePlateHelper.Update();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(6);
+ 		using (SwapRandom("UpdateNPCs"))
+ 		{
+ 			UpdateWorld_NPCs();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(7);
+ 		using (SwapRandom("UpdateGores"))
+ 		{
+ 			UpdateWorld_Gores();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(8);
+ 		using (SwapRandom("UpdateProjectiles"))
+ 		{
+ 			UpdateWorld_Projectiles();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(9);
+ 		using (SwapRandom("UpdateItems"))
+ 		{
+ 			UpdateWorld_Items();
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(10);
+ 		using (SwapRandom("UpdateDust"))
+ 		{
+ 			UpdateWorld_Dust();
+@@ -18106,14 +18120,17 @@
+ 		tileSolid[379] = true;
+ 		if (!gameMenu || netMode == 2)
+ 		{
++			TerrariaRuntime.NativeTickPhaseProbe.Mark(11);
+ 			using (SwapRandom("UpdateWorldGen"))
+ 			{
+ 				UpdateWorld_WorldGenAndInvasion();
+ 			}
++			TerrariaRuntime.NativeTickPhaseProbe.Mark(12);
+ 			using (SwapRandom("UpdateServerOrClient"))
+ 			{
+ 				UpdateWorld_ServerOrClient();
+ 			}
++			TerrariaRuntime.NativeTickPhaseProbe.Mark(13);
+ 			Chest.UpdateChestFrames();
+ 			_ambientWindSys.Update();
+ 			TilesRenderer.Update();
+@@ -18126,6 +18143,7 @@
+ 				Ping.Update();
+ 			}
+ 		}
++		TerrariaRuntime.NativeTickPhaseProbe.Mark(14);
+ 	}
+ 
+ 	private void UpdateWorld_Players()
+--- /dev/null
++++ b/candidate/TerrariaRuntime/NativeTickPhaseProbe.cs
+@@ -0,0 +1,64 @@
++using System;
++using System.Diagnostics;
++using System.Collections.Generic;
++using System.Globalization;
++
++namespace TerrariaRuntime;
++
++// Diagnostic-only source build. Record a small bounded set of slow native
++// ticks without logging on the measured path. No production profile uses it.
++internal static class NativeTickPhaseProbe
++{
++    private static readonly string[] Names = ["status", "frame-diagnostics", "outer-update-before-world", "particles-and-pre", "players", "spawn-npcs", "pressure-plates", "npcs", "gores", "projectiles", "items", "dust-leashes-time", "worldgen", "server-client", "post-world", "outer-update-after-world"];
++    private static readonly long[] Phases = new long[Names.Length];
++    private static readonly List<Sample> Slow = new(32);
++    private static long started, previous;
++    private static bool tracking;
++    private static int slowCount;
++    private static readonly long Threshold = Stopwatch.Frequency * 35 / 1000;
++    private sealed record Sample(uint Tick, long Elapsed, long[] Phases);
++
++    internal static void Begin()
++    {
++        Array.Clear(Phases);
++        started = previous = Stopwatch.GetTimestamp();
++        tracking = true;
++    }
++
++    internal static void Mark(int phase)
++    {
++        if (!tracking) return;
++        long now = Stopwatch.GetTimestamp();
++        Phases[phase] += now - previous;
++        previous = now;
++    }
++
++    internal static void Finish(uint tick)
++    {
++        Mark(15);
++        tracking = false;
++        long elapsed = previous - started;
++        if (elapsed < Threshold) return;
++        slowCount++;
++        if (Slow.Count < 32) Slow.Add(new(tick, elapsed, (long[])Phases.Clone()));
++        else
++        {
++            int smallest = 0;
++            for (int i = 1; i < Slow.Count; i++) if (Slow[i].Elapsed < Slow[smallest].Elapsed) smallest = i;
++            if (elapsed > Slow[smallest].Elapsed) Slow[smallest] = new(tick, elapsed, (long[])Phases.Clone());
++        }
++    }
++
++    internal static void Dump()
++    {
++        Console.WriteLine($"native-phase:slow-ticks={slowCount}");
++        foreach (var sample in Slow)
++        {
++            string text = $"native-phase:tick={sample.Tick}:total={Ms(sample.Elapsed)}";
++            for (int i = 0; i < Names.Length; i++) text += $":{Names[i]}={Ms(sample.Phases[i])}";
++            Console.WriteLine(text);
++        }
++    }
++
++    private static string Ms(long ticks) => (ticks * 1000d / Stopwatch.Frequency).ToString("F3", CultureInfo.InvariantCulture);
++}

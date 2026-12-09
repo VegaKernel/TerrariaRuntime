@@ -16,6 +16,9 @@ public static class StartupHook
         Hooks.Main.DedicatedWorldReady += () =>
         {
             VerifyJitWarmup();
+            VerifyFirstProjectileAI();
+            VerifyFirstArrowAI();
+            PlayerEquipmentProbe.Verify();
             VerifyClientCombatText();
             VerifyExplicitWorldCollision();
             ScopedWorldProbe.Verify();
@@ -66,8 +69,47 @@ public static class StartupHook
         int prepared = (int)preparation.GetProperty("PreparedMethods", flags)!.GetValue(null)!;
         int skipped = (int)preparation.GetProperty("SkippedMethods", flags)!.GetValue(null)!;
         bool enabled = Environment.GetEnvironmentVariable("TERRARIARUNTIME_DISABLE_DEDICATED_JIT_WARMUP") != "1";
-        if (skipped != 0 || (enabled ? prepared < 32 : prepared != 0))
+        if (skipped != 0 || (enabled ? prepared < 75 : prepared != 0))
             throw new InvalidOperationException("Dedicated JIT warmup must finish before world readiness.");
+        double elapsed = (double)preparation.GetProperty("ElapsedMilliseconds", flags)!.GetValue(null)!;
+        Console.WriteLine(FormattableString.Invariant($"source-soa:jit-warmup:prepared={prepared}:skipped={skipped}:elapsed-ms={elapsed:F2}"));
+    }
+
+    private static void VerifyFirstProjectileAI()
+    {
+        // Ordinary initial FallingStarSpawner AI, detached from Main.projectile.
+        // The non-local owner and zero timer prevent spawning or killing any
+        // world entity. Time the first call, not a later warmed invocation.
+        if (Main.netMode != 2) throw new InvalidOperationException("Projectile probe requires the dedicated server.");
+        bool previousDay = Main.dayTime;
+        try
+        {
+            Main.dayTime = false;
+            var projectile = new Projectile { active = true, type = ProjectileID.FallingStarSpawner,
+                aiStyle = 148, owner = Main.myPlayer == 0 ? 1 : 0 };
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            projectile.AI();
+            double elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (!projectile.active || projectile.ai[0] != Main.dayRate || projectile.localAI[0] != 0f)
+                throw new InvalidOperationException("Initial dedicated star-spawner AI changed.");
+            Console.WriteLine(FormattableString.Invariant($"source-soa:projectile-first-ai:ms={elapsed:F3}:PASS"));
+        }
+        finally { Main.dayTime = previousDay; }
+    }
+
+    private static void VerifyFirstArrowAI()
+    {
+        // A detached ordinary arrow, with no projectile registration or impact.
+        var velocity = new Vector2(8f, 0f);
+        var projectile = new Projectile { active = true, type = ProjectileID.WoodenArrowFriendly,
+            aiStyle = 1, owner = Main.myPlayer == 0 ? 1 : 0, velocity = velocity, timeLeft = 600 };
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        projectile.AI();
+        double elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (!projectile.active || projectile.ai[0] != 1f || projectile.velocity != velocity ||
+            Math.Abs(projectile.rotation - 1.57f) > 0.0001f)
+            throw new InvalidOperationException("Initial dedicated arrow AI changed.");
+        Console.WriteLine(FormattableString.Invariant($"source-soa:arrow-first-ai:ms={elapsed:F3}:PASS"));
     }
 
     private static void VerifyClientCombatText()
